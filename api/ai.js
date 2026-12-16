@@ -12,8 +12,10 @@
 
 const ROLES = new Set(["system", "user", "assistant"]);
 const RETRY = new Set([404, 408, 429, 500, 502, 503, 504]);
-const WINDOW_MS = 10 * 60 * 1000, TIMEOUT_MS = 18000, MAX_CHARS = 60000;
+const BUSY = new Set([429, 503]); // worth one more try on the same model after a short pause
+const WINDOW_MS = 10 * 60 * 1000, TIMEOUT_MS = 18000, BUDGET_MS = 45000, PAUSE_MS = 1200, MAX_CHARS = 60000;
 const hits = new Map(); // per function instance; a best-effort limit, not a quota
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const modelList = () => (process.env.OPENAI_MODEL || "gpt-4o-mini").split(",").map((m) => m.trim()).filter(Boolean);
 const hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };
@@ -68,23 +70,31 @@ export default async function handler(req, res) {
     temperature: Math.max(0, Math.min(1, Number(body.temperature ?? 0.2) || 0)),
     max_tokens: Math.max(16, Math.min(2000, Number(body.max_tokens) || 1200)),
   };
+  // each model gets a second try when it is briefly busy; then the next model; all within a time budget
   let last = "no model was tried";
-  for (const model of candidates) {
-    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-    try {
-      const r = await fetch(`${base}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, ...common }), signal: ctrl.signal });
-      const text = await r.text();
-      if (r.ok) {
-        const content = JSON.parse(text).choices?.[0]?.message?.content ?? "";
-        if (content) return res.status(200).json({ content, model });
-        last = `returned an empty answer (${model})`;
-        continue;
-      }
-      last = `returned HTTP ${r.status}: ${text.slice(0, 300)}`;
-      if (!RETRY.has(r.status)) break;
-    } catch (e) {
-      last = e.name === "AbortError" ? `timed out (${model})` : `request failed: ${e.message}`;
-    } finally { clearTimeout(timer); }
+  const started = Date.now();
+  models: for (const model of candidates) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (Date.now() - started > BUDGET_MS) break models;
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), Math.min(TIMEOUT_MS, BUDGET_MS + 10000 - (Date.now() - started)));
+      try {
+        const r = await fetch(`${base}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, ...common }), signal: ctrl.signal });
+        const text = await r.text();
+        if (r.ok) {
+          const content = JSON.parse(text).choices?.[0]?.message?.content ?? "";
+          if (content) return res.status(200).json({ content, model });
+          last = `returned an empty answer (${model})`;
+          continue models;
+        }
+        last = `returned HTTP ${r.status}: ${text.slice(0, 300)}`;
+        if (!RETRY.has(r.status)) break models;
+        if (!BUSY.has(r.status) || attempt) continue models;
+      } catch (e) {
+        last = e.name === "AbortError" ? `timed out (${model})` : `request failed: ${e.message}`;
+        continue models;
+      } finally { clearTimeout(timer); }
+      await sleep(PAUSE_MS);
+    }
   }
   return res.status(502).json({ error: `Upstream AI ${last}` });
 }

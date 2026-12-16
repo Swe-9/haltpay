@@ -40,14 +40,14 @@ test("limits questions per visitor", async () => {
   } finally { globalThis.fetch = realFetch; }
 });
 
-test("falls back to the next model when one is busy, and stops on other errors", async () => {
+test("retries a busy model once, then falls back to the next model, and stops on other errors", async () => {
   const realFetch = globalThis.fetch;
   const tried = [];
   globalThis.fetch = async (url, init) => { const { model } = JSON.parse(init.body); tried.push(model); return model === "busy" ? new Response("high demand", { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: `from ${model}` } }] }), { status: 200 }); };
   try {
     const r = await call("POST", { env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "busy, steady" }, body: { messages: [{ role: "user", content: "hi" }] } });
     assert.deepEqual(r.body, { content: "from steady", model: "steady" });
-    assert.deepEqual(tried, ["busy", "steady"]);
+    assert.deepEqual(tried, ["busy", "busy", "steady"], "a busy model is retried once before the next model");
     globalThis.fetch = async () => new Response("bad key", { status: 401 });
     const bad = await call("POST", { env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "a,b" }, body: { messages: [{ role: "user", content: "hi" }] } });
     assert.equal(bad.code, 502);
