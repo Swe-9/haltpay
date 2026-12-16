@@ -32,7 +32,10 @@ const isAI = (url) => /\/api\/ai(\?|$)/.test(url || "");
 page.on("console", (m) => { if (m.type() !== "error") return; if (isAI(m.location()?.url)) aiNotes.push(m.text()); else errors.push(m.text()); });
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 page.on("response", (r) => { if (r.status() >= 400 && !r.url().includes("/nope")) (isAI(r.url()) ? aiNotes : badResponses).push(`${r.status()} ${r.url()}`); });
-const go = async (hash) => { await page.goto(`${BASE}/${hash}`); await page.waitForTimeout(250); };
+// a page load that times out on a flaky connection is retried twice and noted, so the audit measures the site, not the network
+let netRetries = 0;
+const nav = async (p, url) => { for (let k = 0; ; k++) { try { return await p.goto(url); } catch (e) { if (k >= 2 || !/ERR_(TIMED_OUT|CONNECTION|NETWORK|INTERNET)/.test(e.message)) throw e; netRetries++; await new Promise((r) => setTimeout(r, 2000)); } } };
+const go = async (hash) => { await nav(page, `${BASE}/${hash}`); await page.waitForTimeout(250); };
 const count = (sel) => page.$$eval(sel, (n) => n.length);
 const text = (sel) => page.textContent(sel);
 const download = async (fn) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), fn()]); const p = `${OUT}/${d.suggestedFilename()}`; await d.saveAs(p); return p; };
@@ -109,7 +112,7 @@ for (const href of navs) {
   ok(!!(await page.$("main h1")), `${href} has a page heading`);
   ok((await overflow()) <= 1, `${href} has no horizontal overflow at desktop width`);
   if (axePage) {
-    await axePage.goto(`${BASE}/${href}`);
+    await nav(axePage, `${BASE}/${href}`);
     await axePage.waitForTimeout(300);
     await axePage.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 });
     await axePage.addScriptTag({ path: AXE });
@@ -119,7 +122,7 @@ for (const href of navs) {
     if (r.length) notes.push(`${href} axe minor: ${r.filter((v) => !serious.includes(v)).map((v) => `${v.id}(${v.n})`).join(", ")}`);
   }
 }
-if (axePage) { await axePage.goto(`${BASE}/`); await axePage.waitForTimeout(400); await axePage.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 }); await axePage.addScriptTag({ path: AXE });
+if (axePage) { await nav(axePage, `${BASE}/`); await axePage.waitForTimeout(400); await axePage.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 }); await axePage.addScriptTag({ path: AXE });
   const r = await axePage.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id} ${v.nodes[0]?.target}`));
   ok(!r.length, `portal axe: ${r.join("; ") || "clean"}`); }
 
@@ -443,7 +446,7 @@ ok((await text("#sim-out .gv")) === "0" && (await text("#sim-dec")).includes("Re
 
 const rmCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
 const rm = await rmCtx.newPage();
-await rm.goto(`${BASE}/#/app/overview`); await rm.waitForSelector(".kpi .v");
+await nav(rm, `${BASE}/#/app/overview`); await rm.waitForSelector(".kpi .v");
 ok(!(await rm.$eval("#view", (v) => v.classList.contains("anim"))), "animations are skipped when reduced motion is preferred");
 await rmCtx.close();
 
@@ -465,7 +468,7 @@ const ai = await aiCtx.newPage();
 const aiErrors = [];
 ai.on("pageerror", (e) => aiErrors.push(e.message));
 await mockAI(aiCtx);
-await ai.goto(`${BASE}/#/app/assistant`); await ai.waitForTimeout(600);
+await nav(ai, `${BASE}/#/app/assistant`); await ai.waitForTimeout(600);
 ok((await ai.textContent(".modelbar")).includes("This site's AI · gemini-3.1-flash-lite"), "the assistant uses this site's AI by default");
 await ai.click(".suggest button");
 await ai.waitForFunction(() => document.querySelectorAll(".msg.bot").length >= 2 && !document.querySelector(".typing"), null, { timeout: 30000 });
@@ -487,19 +490,19 @@ await ai.waitForFunction(() => document.querySelectorAll(".msg.bot").length >= 3
 ok((await ai.$$eval(".msg.bot:last-child ul ul li", (n) => n.length)) === 1 && (await ai.textContent(".msg.bot:last-child .src")).includes("Your Gemini key") && !(await ai.$(".ai-callout")), "answers from your key render with nested lists, name the model and clear the notice");
 await ai.reload(); await ai.waitForTimeout(600);
 ok((await ai.textContent(".modelbar")).includes("Your Gemini key"), "your key is remembered in this browser");
-await ai.goto(`${BASE}/#/app/cases/C-01`); await ai.click('[data-action="memo"]'); await ai.waitForSelector(".memo h4", { timeout: 30000 });
+await nav(ai, `${BASE}/#/app/cases/C-01`); await ai.click('[data-action="memo"]'); await ai.waitForSelector(".memo h4", { timeout: 30000 });
 ok((await ai.textContent(".memo h4")).startsWith("Investigation memo: C-01") && (await ai.textContent("#view")).includes("Drafted by Your Gemini key"), "memos are drafted with your key under a single title");
-await ai.goto(`${BASE}/#/app/assistant`); await ai.waitForTimeout(300);
+await nav(ai, `${BASE}/#/app/assistant`); await ai.waitForTimeout(300);
 await ai.click('[data-action="own-key"]'); await ai.click('[data-action="forget-key"]'); await ai.waitForSelector(".toast");
 ok((await ai.textContent(".modelbar")).includes("This site's AI") && !(await ai.evaluate(() => JSON.parse(localStorage.getItem("haltpay.llm")).api_key)), "Forget my key removes it and returns to this site's AI");
-await ai.goto(`${BASE}/#/app/data`); await ai.selectOption('[data-llm="provider"]', "gemini"); await ai.waitForTimeout(150);
+await nav(ai, `${BASE}/#/app/data`); await ai.selectOption('[data-llm="provider"]', "gemini"); await ai.waitForTimeout(150);
 ok(!!(await ai.$('[data-llm="api_key"]')) && (await ai.inputValue('[data-llm="model"]')) === "gemini-3.1-flash-lite", "Data & settings offers Google Gemini with your own key");
 ok(!aiErrors.length, `no page errors in the AI flows (${aiErrors.slice(0, 2).join(" | ")})`);
 await aiCtx.close();
 if (axeCtx) {
   const ap = await axeCtx.newPage();
   await mockAI(ap);
-  await ap.goto(`${BASE}/#/app/assistant`); await ap.waitForTimeout(600);
+  await nav(ap, `${BASE}/#/app/assistant`); await ap.waitForTimeout(600);
   await ap.click(".suggest button"); await ap.waitForSelector(".ai-callout", { timeout: 30000 });
   await ap.click('.ai-callout [data-action="own-key"]'); await ap.waitForSelector(".ownkey");
   await ap.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 });
@@ -533,6 +536,7 @@ ok(!cspErrors.length, `no CSP violations (${cspErrors.slice(0, 2).join(" | ")})`
 ok(!errors.filter((e) => !/Content Security Policy/i.test(e)).length, `no console errors (${errors.slice(0, 3).join(" | ")})`);
 ok(!badResponses.length, `no failed requests (${badResponses.slice(0, 3).join(" | ")})`);
 console.log(`\n${checks - fails.length}/${checks} checks passed`);
+if (netRetries) notes.push(`Network: ${netRetries} page load(s) timed out and were retried`);
 if (aiNotes.length) notes.push(`External AI service was briefly unavailable ${aiNotes.length} time(s); the assistant answered from the built-in engine: ${[...new Set(aiNotes)].slice(0, 3).join(" | ")}`);
 if (notes.length) console.log(`Notes:\n  ${notes.join("\n  ")}`);
 if (fails.length) { console.log(`\nFailures:\n  ${fails.join("\n  ")}`); process.exit(1); }
