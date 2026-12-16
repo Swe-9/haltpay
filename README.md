@@ -27,6 +27,7 @@ HR, operations and IT, and holds the payments that don't add up.
 </p>
 
 <p>
+  <a href="#links">Links</a> ·
   <a href="#the-business-problem">Problem</a> ·
   <a href="#try-it-in-30-seconds">Try it</a> ·
   <a href="#product-tour">Tour</a> ·
@@ -47,6 +48,19 @@ HR, operations and IT, and holds the payments that don't add up.
 </div>
 
 ---
+
+## Links
+
+| | |
+| :--- | :--- |
+| Live application | [haltpay.vercel.app](https://haltpay.vercel.app) |
+| Product tour | [haltpay.vercel.app/#/app/tour](https://haltpay.vercel.app/#/app/tour) |
+| AI assistant (Google Gemini) | [haltpay.vercel.app/#/app/assistant](https://haltpay.vercel.app/#/app/assistant) |
+| Source code | [github.com/Swe-9/haltpay](https://github.com/Swe-9/haltpay) |
+| Technical architecture | [Architecture](#architecture) |
+| Deployment instructions | [Quick start](#quick-start) and [Deployment](#deployment) |
+| Sample outputs | [docs/sample-outputs](docs/sample-outputs) |
+| Screenshots of every page | [docs/screenshots](docs/screenshots) |
 
 ## The business problem
 
@@ -157,6 +171,8 @@ Every chart is drawn in the browser as SVG with no chart library. Hovering or fo
 | <img src="docs/screenshots/score-build-up.png" alt="Invoice drawer with a score gauge and a build-up chart showing how each exception adds to the score" width="100%"> | <img src="docs/screenshots/scoring.png" alt="Methodology scoring simulator with exception checkboxes, a gauge and the noisy-OR formula" width="100%"> |
 | **Spend and risk** | **Business case** |
 | <img src="docs/screenshots/vendors.png" alt="Bubble chart of suppliers by amount billed and risk score, sized by number of invoices" width="100%"> | <img src="docs/screenshots/value.png" alt="Value page with a ring chart by risk type, assumption sliders and a cumulative net benefit chart with the payback month marked" width="100%"> |
+| **Assistant (Google Gemini)** | **Data & settings** |
+| <img src="docs/screenshots/assistant.png" alt="Assistant answering which cases need action first, with a table of cases, amounts and actions, answered by Google Gemini" width="100%"> | <img src="docs/screenshots/data-settings.png" alt="Data and settings page with file import, current data, thresholds and the choice of AI model" width="100%"> |
 
 </div>
 
@@ -341,9 +357,9 @@ Exported from the live application with the bundled dataset, in [`docs/sample-ou
 | [`payment-assurance-report.pdf`](docs/sample-outputs/payment-assurance-report.pdf) | The PDF assurance report: executive summary with value and return on cost, payment-run decisions, cases, and method and limitations |
 | [`hold-list.csv`](docs/sample-outputs/hold-list.csv) | Every payment in the run with its decision, score, case and reasons, ready for the bank |
 | [`risk-register.csv`](docs/sample-outputs/risk-register.csv) | Every flagged invoice with its score, case and the evidence behind each exception |
-| [`investigation-memo-C-01.md`](docs/sample-outputs/investigation-memo-C-01.md) | The drafted memo for case C-01, a supplier linked to an accounts-payable employee |
+| [`investigation-memo-C-01.md`](docs/sample-outputs/investigation-memo-C-01.md) | The memo for case C-01, a supplier linked to an accounts-payable employee, drafted by Google Gemini from the case evidence |
 
-Screenshots of every page are in [`docs/screenshots`](docs/screenshots).
+Screenshots of every page, including the home page, the Assistant and the product tour, are in [`docs/screenshots`](docs/screenshots).
 
 ## Security and privacy
 
