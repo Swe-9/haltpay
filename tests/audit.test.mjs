@@ -443,6 +443,68 @@ await rm.goto(`${BASE}/#/app/overview`); await rm.waitForSelector(".kpi .v");
 ok(!(await rm.$eval("#view", (v) => v.classList.contains("anim"))), "animations are skipped when reduced motion is preferred");
 await rmCtx.close();
 
+// ---------------------------------------------------------------- AI model: shared quota fallback and own key
+// Runs in its own browser context with the shared model and Google's endpoint mocked, so no real key is used
+// and the deliberate 502 and 400 responses stay out of the main page's error checks.
+section("AI model: quota fallback and own key");
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "POST,OPTIONS" };
+const mockAI = async (target) => {
+  await target.route("**/api/ai", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { configured: true, model: "gemini-3.1-flash-lite", access_code_required: false } }) : r.fulfill({ status: 502, json: { error: "Upstream AI returned HTTP 429: You exceeded your current quota" } })));
+  await target.route("https://generativelanguage.googleapis.com/**", (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (r.request().headers().authorization !== "Bearer test-good-key") return r.fulfill({ status: 400, headers: cors, contentType: "application/json", body: JSON.stringify([{ error: { code: 400, message: "API key not valid. Please pass a valid API key." } }]) });
+    return r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: "## Answer\n**C-01** comes first.\n\n* Hold the payment\n    * The vendor shares an employee's PAN" } }] }) });
+  });
+};
+const aiCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ai = await aiCtx.newPage();
+const aiErrors = [];
+ai.on("pageerror", (e) => aiErrors.push(e.message));
+await mockAI(aiCtx);
+await ai.goto(`${BASE}/#/app/assistant`); await ai.waitForTimeout(600);
+ok((await ai.textContent(".modelbar")).includes("This site's AI · gemini-3.1-flash-lite"), "the assistant uses this site's AI by default");
+await ai.click(".suggest button");
+await ai.waitForFunction(() => document.querySelectorAll(".msg.bot").length >= 2 && !document.querySelector(".typing"), null, { timeout: 30000 });
+ok((await ai.textContent(".ai-callout")).includes("used its quota") && (await ai.textContent(".msg.bot:last-child")).includes("built-in engine"), "when the site's quota runs out, the answer falls back to the built-in engine and says so");
+await ai.click('.ai-callout [data-action="own-key"]'); await ai.waitForSelector(".ownkey");
+ok((await ai.inputValue("#ok-model")) === "gemini-3.1-flash-lite" && (await ai.getAttribute("#ok-link", "href")).includes("aistudio.google.com"), "the own-key form suggests a Gemini model and where to get a key");
+await ai.selectOption("#ok-provider", "openai");
+ok((await ai.inputValue("#ok-model")) === "gpt-4o-mini", "switching to OpenAI suggests an OpenAI model");
+await ai.selectOption("#ok-provider", "gemini");
+await ai.click('.ownkey [type="submit"]');
+ok((await ai.textContent("#ok-result")).includes("Paste your API key"), "saving without a key asks for one");
+await ai.fill("#ok-key", "test-bad-key"); await ai.click('.ownkey [type="submit"]');
+await ai.waitForFunction(() => /not valid/i.test(document.querySelector("#ok-result").textContent), null, { timeout: 15000 });
+ok(!(await ai.evaluate(() => JSON.parse(localStorage.getItem("haltpay.llm") || "{}").api_key)), "an invalid key is reported and not saved");
+await ai.fill("#ok-key", "test-good-key"); await ai.click('.ownkey [type="submit"]'); await ai.waitForSelector(".toast");
+ok((await ai.textContent(".toast")).includes("key works") && (await ai.textContent(".modelbar")).includes("Your Gemini key"), "a working key is saved and the assistant switches to it");
+await ai.fill("#q", "What should Finance do first?"); await ai.press("#q", "Enter");
+await ai.waitForFunction(() => document.querySelectorAll(".msg.bot").length >= 3 && !document.querySelector(".typing"), null, { timeout: 30000 });
+ok((await ai.$$eval(".msg.bot:last-child ul ul li", (n) => n.length)) === 1 && (await ai.textContent(".msg.bot:last-child .src")).includes("Your Gemini key") && !(await ai.$(".ai-callout")), "answers from your key render with nested lists, name the model and clear the notice");
+await ai.reload(); await ai.waitForTimeout(600);
+ok((await ai.textContent(".modelbar")).includes("Your Gemini key"), "your key is remembered in this browser");
+await ai.goto(`${BASE}/#/app/cases/C-01`); await ai.click('[data-action="memo"]'); await ai.waitForSelector(".memo h4", { timeout: 30000 });
+ok((await ai.textContent(".memo h4")).startsWith("Investigation memo: C-01") && (await ai.textContent("#view")).includes("Drafted by Your Gemini key"), "memos are drafted with your key under a single title");
+await ai.goto(`${BASE}/#/app/assistant`); await ai.waitForTimeout(300);
+await ai.click('[data-action="own-key"]'); await ai.click('[data-action="forget-key"]'); await ai.waitForSelector(".toast");
+ok((await ai.textContent(".modelbar")).includes("This site's AI") && !(await ai.evaluate(() => JSON.parse(localStorage.getItem("haltpay.llm")).api_key)), "Forget my key removes it and returns to this site's AI");
+await ai.goto(`${BASE}/#/app/data`); await ai.selectOption('[data-llm="provider"]', "gemini"); await ai.waitForTimeout(150);
+ok(!!(await ai.$('[data-llm="api_key"]')) && (await ai.inputValue('[data-llm="model"]')) === "gemini-3.1-flash-lite", "Data & settings offers Google Gemini with your own key");
+ok(!aiErrors.length, `no page errors in the AI flows (${aiErrors.slice(0, 2).join(" | ")})`);
+await aiCtx.close();
+if (axeCtx) {
+  const ap = await axeCtx.newPage();
+  await mockAI(ap);
+  await ap.goto(`${BASE}/#/app/assistant`); await ap.waitForTimeout(600);
+  await ap.click(".suggest button"); await ap.waitForSelector(".ai-callout", { timeout: 30000 });
+  await ap.click('.ai-callout [data-action="own-key"]'); await ap.waitForSelector(".ownkey");
+  await ap.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 });
+  await ap.addScriptTag({ path: AXE });
+  const r = await ap.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id} ${v.nodes[0]?.target}`));
+  ok(!r.length, `assistant with notice and key form axe: ${r.join("; ") || "clean"}`);
+  await ap.close();
+}
+
 // ---------------------------------------------------------------- routes, keyboard, mobile
 section("Routes, keyboard, 404, mobile");
 await go("#/app/does-not-exist");

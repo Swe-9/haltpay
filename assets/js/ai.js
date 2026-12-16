@@ -1,5 +1,6 @@
-// Assistant and memo drafting. Runs on a built-in rules engine; an optional OpenAI-compatible model
-// (hosted proxy, user key or local Ollama) adds free-form answers. Models receive summarised findings only.
+// Assistant and memo drafting. A language model answers when one is available: this site's model through
+// /api/ai, the user's own Gemini or OpenAI key (called straight from the browser), or a local Ollama.
+// The built-in rules engine answers otherwise. Models receive summarised findings only.
 import { fmtDate, money, nameSimilarity, normName, pct } from "./util.js";
 import { SIGNALS } from "./engine.js";
 import { corpusSize } from "./ml.js";
@@ -9,12 +10,24 @@ import { corpusSize } from "./ml.js";
 // ---------------------------------------------------------------------------------------------
 const KEY = "haltpay.llm";
 export const DEFAULT_LLM = { provider: "builtin", base_url: "", model: "", api_key: "", access_code: "", temperature: 0.2 };
+// providers that use the visitor's own key; the key stays in this browser and goes straight to the provider
+export const OWN_KEY = {
+  gemini: { name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.1-flash-lite", keyUrl: "https://aistudio.google.com/apikey" },
+  openai: { name: "OpenAI", base: "https://api.openai.com/v1", model: "gpt-4o-mini", keyUrl: "https://platform.openai.com/api-keys" },
+};
 export function loadLLM() { try { return { ...DEFAULT_LLM, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (_) { return { ...DEFAULT_LLM }; } }
 export function saveLLM(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (_) { /* ignore */ } }
-export const llmEnabled = (s) => !!s && (s.provider === "proxy" || ((s.provider === "openai" || s.provider === "ollama") && !!s.model));
+export const llmEnabled = (s) => !!s && (s.provider === "proxy" || (s.provider === "gemini" && !!s.api_key) || ((s.provider === "openai" || s.provider === "ollama") && !!s.model));
 let lastHostedModel = "";
-export const llmLabel = (s) => (!llmEnabled(s) ? "Built-in model" : s.provider === "proxy" ? `Hosted model${lastHostedModel || s.model ? ` · ${lastHostedModel || s.model}` : ""}` : `${s.provider === "openai" ? "External model" : "Ollama"} · ${s.model}`);
-const baseUrl = (s) => (s.base_url ? s.base_url.replace(/\/+$/, "") : s.provider === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1");
+const modelOf = (s) => s.model || OWN_KEY[s.provider]?.model || "";
+export function llmLabel(s) {
+  if (!llmEnabled(s)) return "Built-in model";
+  if (s.provider === "proxy") { const m = lastHostedModel || s.model; return `This site's AI${m ? ` · ${m}` : ""}`; }
+  if (s.provider === "gemini") return `Your Gemini key · ${modelOf(s)}`;
+  if (s.provider === "openai") return `${s.base_url ? "Your endpoint" : "Your OpenAI key"} · ${modelOf(s)}`;
+  return `Ollama · ${s.model}`;
+}
+const baseUrl = (s) => (s.provider === "gemini" ? OWN_KEY.gemini.base : s.base_url ? s.base_url.replace(/\/+$/, "") : s.provider === "ollama" ? "http://localhost:11434" : OWN_KEY.openai.base);
 
 export async function chat(s, messages, { maxTokens = 1200 } = {}) {
   if (!llmEnabled(s)) throw new Error("No AI model is configured.");
@@ -34,18 +47,24 @@ export async function chat(s, messages, { maxTokens = 1200 } = {}) {
       return (await r.json()).message.content;
     }
     r = await fetch(`${baseUrl(s)}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", ...(s.api_key ? { Authorization: `Bearer ${s.api_key}` } : {}) },
-      body: JSON.stringify({ model: s.model, messages, temperature: s.temperature, max_tokens: maxTokens }) });
-    if (!r.ok) throw new Error(`Model endpoint returned HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`);
-    return (await r.json()).choices[0].message.content;
+      body: JSON.stringify({ model: modelOf(s), messages, temperature: s.temperature, max_tokens: maxTokens }) });
+    if (!r.ok) throw new Error(`${OWN_KEY[s.provider]?.name || "Model endpoint"} returned HTTP ${r.status}: ${providerMessage(await r.text())}`);
+    return (await r.json()).choices?.[0]?.message?.content ?? "";
   } catch (e) {
     if (e instanceof TypeError) throw new Error(`Could not reach ${s.provider === "proxy" ? "/api/ai" : baseUrl(s)}. ${s.provider === "ollama" ? "Start Ollama with OLLAMA_ORIGINS set to this site." : "Check the URL and that it allows browser (CORS) requests."}`);
     throw e;
   }
 }
+// first readable error message from a provider's JSON error body
+function providerMessage(text) {
+  try { const j = JSON.parse(text); const e = Array.isArray(j) ? j[0]?.error : j.error; return String(e?.message || e || text).slice(0, 200); } catch (_) { return text.slice(0, 200); }
+}
+// the shared model is unusable for now (quota, rate limit, busy or not configured): the visitor can switch to a key of their own
+export const isCapacityError = (msg) => /429|quota|rate|too many|high demand|busy|overloaded|timed out|503|502|500|not configured|empty answer/i.test(String(msg));
 export async function proxyStatus() { try { const r = await fetch("/api/ai"); return r.ok ? await r.json() : { configured: false }; } catch (_) { return { configured: false }; } }
 export async function testConnection(s) {
   if (!llmEnabled(s)) return { ok: true, message: "Built-in model active. No external service is used." };
-  try { const t = await chat(s, [{ role: "user", content: "Reply with the single word: ready" }], { maxTokens: 8 }); return { ok: true, message: `Connected: "${String(t).trim().slice(0, 30)}"` }; }
+  try { const t = await chat(s, [{ role: "user", content: "Reply with the single word: ready" }], { maxTokens: 40 }); return { ok: true, message: `Connected to ${llmLabel(s)}${String(t).trim() ? `: "${String(t).trim().slice(0, 30)}"` : ""}` }; }
   catch (e) { return { ok: false, message: e.message }; }
 }
 
@@ -74,14 +93,23 @@ const SYSTEM = `You are the payment assurance assistant in Group Finance at Reve
 Cite case IDs (C-01...) and invoice/vendor IDs. Use Indian number format with ₹ and lakh/crore where natural. Be concise and practical:
 lead with the answer, then the evidence, then the next action. Findings are risk indicators, not proof of guilt; say so when naming people.`;
 
+// why a model answer fell back to the built-in engine, worded for the user
+function fallbackNote(llm, e) {
+  const shared = llm.provider === "proxy";
+  return { failed: shared ? "shared" : "own", error: e.message,
+    note: shared && isCapacityError(e.message) ? "This site's AI is busy or has used its quota for now" : `${llmLabel(llm)} could not be used: ${e.message.replace(/[()]/g, "")}` };
+}
+
 export async function answer(A, question, llm, history = []) {
   if (llmEnabled(llm)) {
     try {
       const msgs = [{ role: "system", content: `${SYSTEM}\n\nFINDINGS:\n${contextFor(A, question)}` }, ...history.slice(-6), { role: "user", content: question }];
-      return { text: await chat(llm, msgs), source: llmLabel(llm) };
+      const text = await chat(llm, msgs);
+      if (!String(text).trim()) throw new Error("The model returned an empty answer.");
+      return { text, source: llmLabel(llm) };
     } catch (e) {
-      const r = offlineAnswer(A, question);
-      return { text: `${r}\n\n_(The hosted model could not be reached: ${e.message}. This answer is from the built-in model.)_`, source: "Built-in model" };
+      const f = fallbackNote(llm, e);
+      return { text: `${offlineAnswer(A, question)}\n\n_(${f.note}. This answer is from the built-in engine.)_`, source: "Built-in model", failed: f.failed, error: f.error };
     }
   }
   return { text: offlineAnswer(A, question), source: "Built-in model" };
@@ -195,10 +223,11 @@ export async function memo(c, A, llm) {
   try {
     const text = await chat(llm, [{ role: "system", content: `${SYSTEM}\nRewrite the draft into a crisp investigation memo for the CFO and Head of Internal Audit. Keep every number and ID exactly as given. Start with the first section; do not repeat the title. Use "## " headings and "- " bullets. Max 350 words.` },
       { role: "user", content: base }], { maxTokens: 900 });
+    if (!String(text).trim()) throw new Error("The model returned an empty answer.");
     // the memo title is fixed; drop any title line the model adds anyway
     const body = String(text).trim().replace(/^(#{1,4}\s+|\*\*)?[^\n]*investigation memo[^\n]*\n+/i, "");
     return { text: `# Investigation memo: ${c.id}\n\n${body}`, source: llmLabel(llm) };
-  } catch (e) { return { text: `${base}\n\n_(Hosted model unavailable: ${e.message})_`, source: "Built-in model" }; }
+  } catch (e) { const f = fallbackNote(llm, e); return { text: `${base}\n\n_(${f.note}. This memo is from the built-in template.)_`, source: "Built-in model", failed: f.failed, error: f.error }; }
 }
 
 // Minimal, escaped Markdown to HTML for answers and memos: headings, bold/italic/code, bullet and numbered

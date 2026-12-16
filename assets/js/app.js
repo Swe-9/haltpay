@@ -5,7 +5,7 @@ import { BENFORD, benford } from "./ml.js";
 import { TABLES } from "./schema.js";
 import { buildDataset, clearDataset, datasetId, DATA_FILES, DEFAULT_DATASET, loadActivity, loadDataset, loadDefaultData, readFile, remap, saveDataset, store } from "./data.js";
 import { buildGraph, renderGraph, nodeDetail, initGraphInteraction } from "./graph.js";
-import { answer, llmEnabled, llmLabel, loadLLM, saveLLM, testConnection, proxyStatus, memo, md } from "./ai.js";
+import { answer, llmEnabled, llmLabel, loadLLM, saveLLM, testConnection, proxyStatus, memo, md, OWN_KEY } from "./ai.js";
 import { download, holdListCSV, riskRegisterCSV, findingsJSON, pdfReport } from "./report.js";
 import { icon } from "./icons.js";
 import { COL, PALETTE, donut, sparkline, columns, scatter, gauge, buildUp, flows, heat, netLine, niceMax, logTicks } from "./charts.js";
@@ -27,6 +27,7 @@ const S = {
   model: store.get("model", null), busy: false, role: store.get("role", "controller"),
   sort: { run: { key: "risk", dir: -1 }, vendors: { key: "risk", dir: -1 } },
   caseStage: null, feedSup: null, wi: null, approved: null, sim: new Set(["NEW_VENDOR", "BANK_CHANGE_RECENT"]), screen: "",
+  server: { configured: false }, ownKeyForm: false, aiIssue: null,
 };
 if (!ROLES[S.role]) S.role = "controller";
 setCurrency(store.get("currency", "₹"));
@@ -614,7 +615,7 @@ function caseDetail(c, A) {
     ${invs.map((i) => `<tr class="click" data-inv="${esc(i.doc_id)}"><td>${scoreChip(i)}</td><td class="mono">${esc(i.doc_id)}</td><td class="mono">${esc(i.invoice_no)}</td><td class="nowrap">${fmtDate(i.invoice_date)}</td><td class="num">${money(i.amount)}</td><td>${esc(i.status)}</td><td class="small">${esc(userName(i.entered_by))} / ${esc(i.approved_by ? userName(i.approved_by) : "—")}</td></tr>`).join("")}</tbody></table></div>`, { flush: true })}</div>` : ""}
   ${g.nodes.length > 1 || emails.length ? `<div class="grid ${g.nodes.length > 1 && emails.length ? "g2" : ""} mt">${g.nodes.length > 1 ? `<section class="card"><div class="hd"><h3>Entity links</h3><div class="r"><a href="#/app/graph">Open map</a></div></div><div class="graphwrap">${renderGraph(g, { compact: true })}</div></section>` : ""}
     ${emails.length ? card("Emails", emails.map((x) => `<div class="flag" style="cursor:pointer" data-action="goto-email" data-id="${esc(x.email_id)}">${icon("mail", 16)}<span><b>${esc(x.subject)}</b><br><span class="mono small">${esc(x.from)}</span> · ${fmtDateTime(x.received_at)}</span></div>`).join("")) : ""}</div>` : ""}
-  <div class="mt">${card("Investigation memo", mm ? `<div class="memo">${md(mm.text)}</div>` : `<button class="btn primary" data-action="memo">${icon("file", 15)}Draft memo</button>`,
+  <div class="mt">${card("Investigation memo", mm ? `${mm.failed ? `<div class="ai-callout" style="margin:0 0 12px" role="status">${icon("alert", 16)}<span>${mm.failed === "shared" ? "This site's AI is busy or has used its quota, so this memo uses the built-in template." : `Your key could not be used: ${esc(mm.error || "")}`}</span><button class="btn sm" data-action="own-key">${mm.failed === "shared" ? "Use my own key" : "Change my key"}</button></div>` : ""}<div class="memo">${md(mm.text)}</div><div class="tiny muted mt">Drafted by ${esc(mm.source || "Built-in model")}</div>` : `<button class="btn primary" data-action="memo">${icon("file", 15)}Draft memo</button>`,
     { right: mm ? `<button class="btn sm" data-action="memo-dl">${icon("download", 14)}Download</button><button class="btn sm" data-action="memo-copy">Copy</button>` : "" })}</div>`;
 }
 
@@ -835,11 +836,34 @@ function vendorDrawer(v) {
 // Assistant
 // ---------------------------------------------------------------------------------------------
 const SUGGEST = ["What is on hold this run?", "Which cases need action first?", "Explain C-01", "Feedstock variances", "Which emails are fraudulent?", "What can we recover?"];
+const usesOwnKey = () => !!OWN_KEY[S.llm.provider];
+function modelBar() {
+  const own = usesOwnKey();
+  return `<div class="modelbar">${icon("assistant", 16)}<span>Answers from <b>${esc(llmLabel(S.llm))}</b></span><span class="mb-act">
+    ${own && S.server.configured ? `<button class="btn sm ghost" data-action="use-site-model">Use this site's AI</button>` : ""}
+    <button class="btn sm" data-action="own-key" aria-expanded="${S.ownKeyForm}">${icon("key", 14)}${own ? "Change my key" : "Use my own key"}</button></span></div>`;
+}
+function ownKeyForm() {
+  const p = usesOwnKey() ? S.llm.provider : "gemini", d = OWN_KEY[p];
+  return `<form class="ownkey" data-form="own-key">
+    <div class="ok-grid"><label>Provider<select class="field" id="ok-provider">${Object.entries(OWN_KEY).map(([k, v]) => `<option value="${k}" ${k === p ? "selected" : ""}>${v.name}</option>`).join("")}</select></label>
+      <label>API key<input class="field" type="password" id="ok-key" autocomplete="off" spellcheck="false" placeholder="${usesOwnKey() && S.llm.api_key ? `Saved key ending ${esc(S.llm.api_key.slice(-4))}; paste a new one to replace it` : "Paste your API key"}"></label>
+      <label>Model<input class="field" id="ok-model" value="${esc(usesOwnKey() ? S.llm.model || d.model : d.model)}" spellcheck="false"></label></div>
+    <p class="tiny muted" style="margin:8px 0 0">Your key is kept only in this browser and sent straight to the provider, never to HaltPay's server. <a id="ok-link" href="${d.keyUrl}" target="_blank" rel="noopener">Get a ${d.name} key</a></p>
+    <div class="ok-act"><span class="small" id="ok-result" aria-live="polite"></span>${usesOwnKey() ? `<button class="btn sm ghost" type="button" data-action="forget-key">Forget my key</button>` : ""}<button class="btn sm ghost" type="button" data-action="own-key-cancel">Cancel</button><button class="btn sm primary" type="submit">Save and test</button></div></form>`;
+}
+function aiCallout() {
+  const i = S.aiIssue;
+  if (!i) return "";
+  return i.kind === "shared"
+    ? `<div class="ai-callout" role="status">${icon("alert", 16)}<span><b>This site's AI is busy or has used its quota for now.</b> Answers are coming from the built-in engine. Add your own Gemini or OpenAI key to keep using a language model.</span><button class="btn sm primary" data-action="own-key">Use my own key</button></div>`
+    : `<div class="ai-callout" role="status">${icon("alert", 16)}<span><b>Your key could not be used.</b> ${esc(i.error)}</span><button class="btn sm" data-action="own-key">Change my key</button></div>`;
+}
 function vAssistant() {
   const ext = llmEnabled(S.llm);
   const msgs = [{ role: "bot", text: `Hello ${me().name.split(" ")[0]}. Ask about payments, cases, suppliers or employees.` }, ...S.chat];
-  return ph("Assistant", `Answers from ${esc(llmLabel(S.llm))}, using only the screening results`)
-  + `<section class="card chat"><div class="msgs" aria-live="polite">${msgs.map((x) => `<div class="msg ${x.role}">${x.role === "bot" ? md(x.text) : esc(x.text)}${x.role === "bot" && ext && x.source ? `<div class="src">${esc(x.source)}</div>` : ""}</div>`).join("")}${S.busy ? `<div class="msg bot typing">Working…</div>` : ""}</div>
+  return ph("Assistant", "Questions about payments, cases, suppliers or people, answered only from the screening results")
+  + `<section class="card chat">${modelBar()}${S.ownKeyForm ? ownKeyForm() : ""}${aiCallout()}<div class="msgs" role="log" aria-label="Conversation" tabindex="0">${msgs.map((x) => `<div class="msg ${x.role}">${x.role === "bot" ? md(x.text) : esc(x.text)}${x.role === "bot" && (ext || x.failed) && x.source ? `<div class="src">${esc(x.source)}</div>` : ""}</div>`).join("")}${S.busy ? `<div class="msg bot typing">Working…</div>` : ""}</div>
     <div class="suggest">${SUGGEST.map((q) => `<button data-action="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <form class="composer" data-form="ask"><input class="field" id="q" placeholder="Ask a question" autocomplete="off" aria-label="Question"><button class="btn primary" type="submit">${icon("send", 15)}Ask</button></form></section>`;
 }
@@ -848,8 +872,22 @@ async function ask(q) {
   const history = S.chat.map((x) => ({ role: x.role === "bot" ? "assistant" : "user", content: x.text }));
   S.chat.push({ role: "user", text: q }); S.busy = true; render();
   const r = await answer(S.A, q, S.llm, history);
-  S.busy = false; S.chat.push({ role: "bot", text: r.text, source: r.source });
+  S.busy = false; S.chat.push({ role: "bot", text: r.text, source: r.source, failed: r.failed });
+  S.aiIssue = r.failed ? { kind: r.failed, error: r.error } : null;
   if (S.view === "assistant") { render(); $("#q")?.focus(); }
+}
+async function saveOwnKey() {
+  const provider = $("#ok-provider").value, d = OWN_KEY[provider];
+  const key = $("#ok-key").value.trim() || (S.llm.provider === provider ? S.llm.api_key : "");
+  const out = $("#ok-result"), btn = $('[data-form="own-key"] [type="submit"]');
+  if (!key) { out.textContent = "Paste your API key first."; out.style.color = "var(--hold)"; $("#ok-key").focus(); return; }
+  const next = { ...S.llm, provider, api_key: key, model: $("#ok-model").value.trim() || d.model, base_url: "" };
+  out.textContent = "Testing your key…"; out.style.color = ""; btn.disabled = true;
+  const r = await testConnection(next);
+  btn.disabled = false;
+  if (!r.ok) { out.textContent = r.message; out.style.color = "var(--hold)"; return; }
+  S.llm = next; saveLLM(next); S.ownKeyForm = false; S.aiIssue = null;
+  render(); toast(`Your ${d.name} key works. The assistant and memos now use it.`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -970,11 +1008,13 @@ function vData(A) {
         <label>Anomaly model<select class="field" data-setting="mlEnabled"><option value="true" ${set.mlEnabled ? "selected" : ""}>On</option><option value="false" ${!set.mlEnabled ? "selected" : ""}>Off</option></select></label>
         <label>Currency<select class="field" data-action-change="currency">${["₹", "$", "€", "£"].map((c) => `<option ${currency() === c ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`, { right: `<button class="btn sm ghost" data-action="settings-reset">Defaults</button>` })}
     ${card("Assistant model", `<div class="form">
-        <label class="full">Provider<select class="field" data-llm="provider"><option value="builtin" ${L.provider === "builtin" ? "selected" : ""}>Built-in</option><option value="proxy" ${L.provider === "proxy" ? "selected" : ""}>Hosted (/api/ai)</option><option value="openai" ${L.provider === "openai" ? "selected" : ""}>OpenAI-compatible endpoint</option><option value="ollama" ${L.provider === "ollama" ? "selected" : ""}>Ollama</option></select></label>
-        ${L.provider === "openai" || L.provider === "ollama" ? `<label class="full">Base URL<input class="field" data-llm="base_url" value="${esc(L.base_url)}" placeholder="${L.provider === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1"}"></label><label>Model<input class="field" data-llm="model" value="${esc(L.model)}"></label>` : ""}
-        ${L.provider === "openai" ? `<label>API key<input class="field" type="password" data-llm="api_key" value="${esc(L.api_key)}"></label>` : ""}
+        <label class="full">Provider<select class="field" data-llm="provider">${[["builtin", "Built-in engine (no external AI)"], ["proxy", "This site's AI (/api/ai)"], ["gemini", "Google Gemini, my own key"], ["openai", "OpenAI or compatible, my own key"], ["ollama", "Ollama on this computer"]].map(([v, l]) => `<option value="${v}" ${L.provider === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        ${L.provider === "openai" || L.provider === "ollama" ? `<label class="full">Base URL<input class="field" data-llm="base_url" value="${esc(L.base_url)}" placeholder="${L.provider === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1"}"></label>` : ""}
+        ${L.provider === "openai" || L.provider === "gemini" ? `<label>API key<input class="field" type="password" data-llm="api_key" value="${esc(L.api_key)}" autocomplete="off" spellcheck="false"></label>` : ""}
+        ${L.provider === "openai" || L.provider === "ollama" || L.provider === "gemini" ? `<label>Model<input class="field" data-llm="model" value="${esc(L.model)}" placeholder="${esc(OWN_KEY[L.provider]?.model || "llama3.1")}"></label>` : ""}
         ${L.provider === "proxy" ? `<label class="full">Access code<input class="field" type="password" data-llm="access_code" value="${esc(L.access_code)}"><span class="hint" id="proxy-status"></span></label>` : ""}</div>
-      <p class="mt"><button class="btn" data-action="llm-test">Test</button> <span class="small" id="llm-result"></span></p>`)}
+      ${OWN_KEY[L.provider] ? `<p class="small muted mt" style="margin-bottom:0">Your key is kept only in this browser and sent straight to ${OWN_KEY[L.provider].name}, never to HaltPay's server. <a href="${OWN_KEY[L.provider].keyUrl}" target="_blank" rel="noopener">Get a key</a></p>` : ""}
+      <p class="mt"><button class="btn" data-action="llm-test">Test</button>${L.api_key ? ` <button class="btn ghost" data-action="forget-key">Forget my key</button>` : ""} <span class="small" id="llm-result"></span></p>`)}
   </div>
   ${S.learned.changes.length ? `<div class="mt">${card("Learned weights", `<div class="tblwrap"><table class="tbl"><thead><tr><th>Check</th><th class="num">Confirmed</th><th class="num">Dismissed</th><th class="num">Weight</th></tr></thead><tbody>${S.learned.changes.map((c) => `<tr><td>${esc(c.label)}</td><td class="num">${c.confirmed}</td><td class="num">${c.dismissed}</td><td class="num">${Math.round(c.from * 100)} → <b>${Math.round(c.to * 100)}</b></td></tr>`).join("")}</tbody></table></div>`, { flush: true, right: `<button class="btn sm" data-action="learn-reset">Reset</button>` })}</div>` : ""}`;
 }
@@ -1077,7 +1117,14 @@ async function onAction(act, el) {
       toast(d === "reset" ? "Case reopened" : d === "confirmed" ? "Marked as confirmed fraud. Scores updated." : "Closed as not an issue. Scores updated.");
       break;
     }
-    case "memo": { const c = curCase(); if (!c) break; el.disabled = true; el.textContent = "Drafting…"; S.memo[c.key] = await memo(c, A, S.llm); render(); break; }
+    case "memo": { const c = curCase(); if (!c) break; el.disabled = true; el.textContent = "Drafting…"; S.memo[c.key] = await memo(c, A, S.llm); S.aiIssue = S.memo[c.key].failed ? { kind: S.memo[c.key].failed, error: S.memo[c.key].error } : null; render(); break; }
+    case "own-key":
+      if (S.view !== "assistant") { S.ownKeyForm = true; location.hash = "#/app/assistant"; setTimeout(() => $("#ok-key")?.focus(), 60); break; }
+      S.ownKeyForm = !S.ownKeyForm; render(); if (S.ownKeyForm) $("#ok-key")?.focus();
+      break;
+    case "own-key-cancel": S.ownKeyForm = false; render(); break;
+    case "use-site-model": S.llm = { ...S.llm, provider: "proxy", model: S.server.model || "" }; saveLLM(S.llm); S.aiIssue = null; S.ownKeyForm = false; render(); toast("The assistant now uses this site's AI"); break;
+    case "forget-key": S.llm = { ...S.llm, api_key: "", provider: S.server.configured ? "proxy" : "builtin", model: S.server.configured ? S.server.model || "" : "" }; saveLLM(S.llm); S.ownKeyForm = false; S.aiIssue = null; render(); toast("Your key was removed from this browser"); break;
     case "memo-dl": { const c = curCase(); if (c && S.memo[c.key]) download(`${c.id}-memo.md`, S.memo[c.key].text, "text/markdown"); break; }
     case "memo-copy": { const c = curCase(); if (c && S.memo[c.key]) { await navigator.clipboard?.writeText(S.memo[c.key].text); toast("Copied"); } break; }
     case "goto-email": closeDrawer(); location.hash = `#/app/inbox/${el.dataset.id}`; break;
@@ -1135,7 +1182,16 @@ document.addEventListener("change", (e) => {
     analyzeNow(); render(); toast("Thresholds applied"); return;
   }
   if (t.matches('[data-action-change="currency"]')) { setCurrency(t.value); store.set("currency", t.value); render(); return; }
-  if (t.matches("[data-llm]")) { S.llm[t.dataset.llm] = t.value; saveLLM(S.llm); if (t.dataset.llm === "provider") render(); return; }
+  if (t.id === "ok-provider") { const d = OWN_KEY[t.value]; $("#ok-model").value = d.model; const a = $("#ok-link"); a.href = d.keyUrl; a.textContent = `Get a ${d.name} key`; return; }
+  if (t.matches("[data-llm]")) {
+    S.llm[t.dataset.llm] = t.value.trim();
+    if (t.dataset.llm === "provider") {
+      // each provider starts from its own default model
+      S.llm.model = t.value === "proxy" ? S.server.model || "" : OWN_KEY[t.value]?.model || (t.value === "ollama" ? S.llm.model : "");
+      S.aiIssue = null;
+    }
+    saveLLM(S.llm); if (t.dataset.llm === "provider") render(); return;
+  }
   if (t.matches("[data-model]")) { S.model = { ...(S.model || {}), [t.dataset.model]: Number(t.value) }; store.set("model", S.model); render(); }
 });
 document.addEventListener("input", (e) => {
@@ -1159,6 +1215,7 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("submit", (e) => {
   if (e.target.matches('[data-form="ask"]')) { e.preventDefault(); const q = $("#q").value; $("#q").value = ""; ask(q); }
+  if (e.target.matches('[data-form="own-key"]')) { e.preventDefault(); saveOwnKey(); }
   if (e.target.matches('[data-form="note"]')) {
     e.preventDefault();
     const txt = $("#note").value.trim(); if (!txt) return;
@@ -1195,9 +1252,10 @@ async function checkProxy() {
 window.addEventListener("hashchange", route);
 initTips();
 initGraphInteraction();
-// use this deployment's hosted model unless the user has chosen a provider in Data & settings
+// use this deployment's model unless the user has chosen a provider in Data & settings
 proxyStatus().then((s) => {
-  if (!s.configured || localStorage.getItem("haltpay.llm")) return;
+  S.server = s;
+  if (!s.configured || localStorage.getItem("haltpay.llm")) { if (S.view === "assistant" && location.hash.startsWith("#/app")) render(); return; }
   S.llm = { ...S.llm, provider: "proxy", model: s.model || "" };
   if (S.view === "assistant" && location.hash.startsWith("#/app")) render();
 });

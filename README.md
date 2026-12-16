@@ -23,7 +23,7 @@ HR, operations and IT, and holds the payments that don't add up.
   <img alt="Machine learning" src="https://img.shields.io/badge/ML-isolation%20forest%20%C2%B7%20naive%20Bayes-C2652A">
   <img alt="Language model" src="https://img.shields.io/badge/LLM-Google%20Gemini-C2652A?logo=googlegemini&logoColor=white">
   <img alt="Accessibility" src="https://img.shields.io/badge/accessibility-axe--core%20clean-1F3A8A">
-  <img alt="Tests" src="https://img.shields.io/badge/checks-352%20passing-18794E">
+  <img alt="Tests" src="https://img.shields.io/badge/checks-369%20passing-18794E">
 </p>
 
 <p>
@@ -102,7 +102,7 @@ Look-alike domains, display-name impersonation, reply-to redirection and bank-ch
 GSTIN checksum, PAN holder type, duplicate records, shared bank accounts and each supplier's billing history plotted against approval limits.
 
 ### Assistant
-Plain-English questions about the run, a case, a supplier or a person, answered by Google Gemini from the screening results, with case and document IDs. Gemini also drafts the investigation memos. If the model is busy or unreachable, the built-in engine answers instead.
+Plain-English questions about the run, a case, a supplier or a person, answered by Google Gemini from the screening results, with case and document IDs. Gemini also drafts the investigation memos. If the site's Gemini quota runs out, the built-in engine answers and the page offers **Use my own key**: paste a Gemini or OpenAI key, which is tested, kept only in your browser and sent straight to the provider.
 
 ### Value
 Value held, recovered and still recoverable, broken down by risk type. A business case model with sliders for the key assumptions shows return on cost, payback and 24 months of cumulative net benefit.
@@ -241,7 +241,7 @@ flowchart LR
 | Detection engine (`engine.js`) | Entity resolution, 42 checks across 10 controls, noisy-OR scoring, case grouping and weight learning from case outcomes |
 | Machine learning (`ml.js`) | Isolation forest for unusual payments, naive Bayes classifier for email intent, Benford and binomial tests |
 | Interface (`app.js`, `charts.js`, `fx.js`, `graph.js`) | Role-based workspaces, interactive SVG charts and the entity-link map, with no framework or chart library |
-| Assistant (`ai.js`, `api/ai.js`) | Answers questions and drafts memos with Google Gemini through the serverless proxy, which keeps the key on the server, accepts requests only from the site, limits each visitor and falls back to a second model when one is busy. Without a key, the built-in engine answers |
+| Assistant (`ai.js`, `api/ai.js`) | Answers questions and drafts memos with Google Gemini through the serverless proxy, which keeps the key on the server, accepts requests only from the site, limits each visitor and falls back to a second model when one is busy. Visitors can instead use their own Gemini or OpenAI key, called straight from the browser. Without any model, the built-in engine answers |
 | Reports (`report.js`) | PDF assurance report (jsPDF), CSV hold list and risk register, Markdown memos |
 
 <details>
@@ -292,9 +292,9 @@ Any static file server works. `tests/serve.mjs` also applies the production secu
 | Command | What it does |
 | :--- | :--- |
 | `node tests/serve.mjs 8094` | Serve the site locally with production headers |
-| `node --test tests/engine.test.mjs tests/api.test.mjs` | Detection engine and API function tests (13) |
+| `node --test tests/engine.test.mjs tests/api.test.mjs` | Detection engine and AI proxy tests (16) |
 | `node tests/browser.test.mjs http://127.0.0.1:8094` | End-to-end journeys in Chrome (23 checks, needs Playwright) |
-| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, chart interaction, upload, export and setting, plus axe accessibility (316 checks) |
+| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, chart interaction, upload, export and setting, the AI model fallback and own-key flow, plus axe accessibility (330 checks) |
 | `node scripts/generate-data.mjs` | Rebuild the bundled dataset in `data/` and `tests/expected-findings.json` |
 
 </details>
@@ -341,7 +341,7 @@ Screenshots of every page are in [`docs/screenshots`](docs/screenshots).
 ## Security and privacy
 
 - **Processing stays in the browser.** Imported files are parsed on the device and stored in IndexedDB. There is no application database.
-- **Minimal data to models.** Gemini receives summarised findings, never raw ledgers or salary accounts. The API key stays on the server, the function answers only requests from this site, and each visitor is limited to 40 questions per 10 minutes.
+- **Minimal data to models.** Gemini receives summarised findings, never raw ledgers or salary accounts. The API key stays on the server, the function answers only requests from this site, and each visitor is limited to 40 questions per 10 minutes. A visitor's own key is stored only in their browser and sent directly to Google or OpenAI, never to HaltPay's server; *Forget my key* removes it.
 - **Security headers.** The site sends a strict Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `nosniff` and a restrictive Permissions-Policy. It is also excluded from search engines (`robots.txt` and `noindex`).
 - **Explainable decisions.** Every hold lists its exceptions and source records, overrides are logged, and the final hold or release decision stays with the Finance Controller.
 

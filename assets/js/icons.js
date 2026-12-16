@@ -21,6 +21,7 @@ const P = {
   chevron: '<path d="m9.5 6 6 6-6 6"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
+  key: '<circle cx="8" cy="14.5" r="3.5"/><path d="m10.5 12 8-8M16 6.5l2.5 2.5M13.5 9l2 2"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>',
   hold: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/>',
