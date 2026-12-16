@@ -604,3 +604,7 @@ svg.graph.dragging, svg.graph.dragging .node { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.msg .tblwrap, .memo .tblwrap { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.mdt th { position: static; }
+.mdt th, .mdt td { padding: 6px 9px; font-size: 12.5px; }
+.msg.bot li > ul, .memo li > ul { margin: 3px 0 4px; padding-left: 18px; }

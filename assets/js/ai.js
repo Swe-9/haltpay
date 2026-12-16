@@ -195,26 +195,44 @@ export async function memo(c, A, llm) {
   try {
     const text = await chat(llm, [{ role: "system", content: `${SYSTEM}\nRewrite the draft into a crisp investigation memo for the CFO and Head of Internal Audit. Keep every number and ID exactly as given. Start with the first section; do not repeat the title. Use "## " headings and "- " bullets. Max 350 words.` },
       { role: "user", content: base }], { maxTokens: 900 });
-    const body = String(text).trim().replace(/^#\s+[^\n]*\n+/, "");
+    // the memo title is fixed; drop any title line the model adds anyway
+    const body = String(text).trim().replace(/^(#{1,4}\s+|\*\*)?[^\n]*investigation memo[^\n]*\n+/i, "");
     return { text: `# Investigation memo: ${c.id}\n\n${body}`, source: llmLabel(llm) };
   } catch (e) { return { text: `${base}\n\n_(Hosted model unavailable: ${e.message})_`, source: "Built-in model" }; }
 }
 
-// Minimal, escaped Markdown to HTML for answers and memos
+// Minimal, escaped Markdown to HTML for answers and memos: headings, bold/italic/code, bullet and numbered
+// lists (one nested level), simple tables. Lists continue across blank lines.
 export function md(text) {
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<em>$2</em>").replace(/_\((.+?)\)_/g, "<em>($1)</em>").replace(/`(.+?)`/g, "<code>$1</code>");
   const out = [];
-  let list = null;
-  const flush = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${i}</li>`).join("")}</${list.t}>`); list = null; } };
-  for (const raw of String(text).split("\n")) {
+  let list = null, table = null;
+  const flushList = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${i.html}${i.sub.length ? `<ul>${i.sub.map((s) => `<li>${s}</li>`).join("")}</ul>` : ""}</li>`).join("")}</${list.t}>`); list = null; } };
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => inline(c.trim()));
+  const flushTable = () => {
+    if (!table) return;
+    const [head, ...rows] = table;
+    out.push(`<div class="tblwrap"><table class="tbl mdt"><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    table = null;
+  };
+  const flush = () => { flushList(); flushTable(); };
+  const item = (indent, t, html) => {
+    if (indent >= 2 && list && list.items.length) { list.items[list.items.length - 1].sub.push(html); return; }
+    if (!list || list.t !== t) { flushList(); list = { t, items: [] }; }
+    list.items.push({ html, sub: [] });
+  };
+  for (const raw of String(text).replace(/\r/g, "").split("\n")) {
     const line = raw.trimEnd();
     let m;
-    if ((m = line.match(/^#{1,3}\s+(.*)/))) { flush(); out.push(`<h4>${inline(m[1])}</h4>`); }
-    else if ((m = line.match(/^\s*[-•]\s+(.*)/))) { if (!list || list.t !== "ul") { flush(); list = { t: "ul", items: [] }; } list.items.push(inline(m[1])); }
-    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (!list || list.t !== "ol") { flush(); list = { t: "ol", items: [] }; } list.items.push(inline(m[1])); }
-    else if ((m = line.match(/^\s{2,}(→.*)/)) && list) { list.items[list.items.length - 1] += `<br><span class="muted">${inline(m[1])}</span>`; }
-    else if (!line.trim()) flush();
+    if (/^\s*\|.*\|$/.test(line)) { flushList(); if (!/^\s*\|[\s:|-]+\|$/.test(line)) (table ||= []).push(cells(line)); continue; }
+    flushTable();
+    if ((m = line.match(/^#{1,4}\s+(.*)/))) { flush(); out.push(`<h4>${inline(m[1])}</h4>`); }
+    else if (/^\s*([-*_])\1{2,}$/.test(line)) flush();
+    else if ((m = line.match(/^(\s*)[-•*]\s+(.*)/))) item(m[1].length, "ul", inline(m[2]));
+    else if ((m = line.match(/^(\s*)\d+[.)]\s+(.*)/))) item(m[1].length, "ol", inline(m[2]));
+    else if ((m = line.match(/^\s{2,}(→.*)/)) && list) { list.items[list.items.length - 1].html += `<br><span class="muted">${inline(m[1])}</span>`; }
+    else if (!line.trim()) continue;
     else { flush(); out.push(`<p>${inline(line)}</p>`); }
   }
   flush();
