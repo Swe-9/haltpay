@@ -20,21 +20,22 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
   <img alt="Vercel" src="https://img.shields.io/badge/hosting-Vercel-000000?logo=vercel&logoColor=white">
   <img alt="Machine learning" src="https://img.shields.io/badge/ML-isolation%20forest%20%C2%B7%20naive%20Bayes-C2652A">
   <img alt="Accessibility" src="https://img.shields.io/badge/accessibility-axe--core%20clean-1F3A8A">
-  <img alt="Tests" src="https://img.shields.io/badge/checks-307%20passing-18794E">
+  <img alt="Tests" src="https://img.shields.io/badge/checks-352%20passing-18794E">
 </p>
 
 <p>
   <a href="#try-it-in-30-seconds">Try it</a> ·
   <a href="#features">Features</a> ·
+  <a href="#interactive-charts">Charts</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#deployment">Deployment</a> ·
   <a href="#security-and-privacy">Security</a>
 </p>
 
-<img src="docs/screenshots/overview.png" alt="Overview: amount on hold, recovered this year, recoverable, open cases, the payment-run split, open cases with owners, recent case activity and weekly payment runs" width="100%">
+<img src="docs/screenshots/overview.png" alt="Overview: KPI cards with trend lines, a ring chart of the payment run by decision, open cases by severity, open cases with owners and recent case activity" width="100%">
 
-<sub><i>The Overview: what is on hold in this week's run, what has been recovered, open cases with owners, and the latest activity from every team.</i></sub>
+<sub><i>The Overview: what is on hold in this week's run, trends for each headline figure, open cases by severity, and the latest activity from every team. Every chart shows its figures on hover.</i></sub>
 
 </div>
 
@@ -43,10 +44,11 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
 ## Try it in 30 seconds
 
 1. **Open the site.** The portal shows the next payment run, its cut-off and six workspaces, one per function.
-2. **Review the run.** Open *Payment run*. Eight of the 40 payments (₹50.7 L) are on hold. Select any row to see why.
+2. **Review the run.** Open *Payment run*. Eight of the 40 payments (₹50.7 L) are on hold. Drag the threshold sliders on the risk map to see what else would be held, then select a dot to see how its score adds up.
 3. **Open case C-01.** A collection-services vendor shares its PAN, phone number and address with an accounts-payable executive. The activity timeline shows Internal Audit and IT at work on it.
-4. **Check the feedstock.** *Feedstock* shows a supplier billing LFP batteries as nickel-rich NMC and inflating weighbridge weights.
-5. **Bring your own data.** *Data & settings* takes CSV, Excel or `.eml` exports from any ERP and maps the columns automatically.
+4. **Check the feedstock.** *Feedstock* shows a supplier billing LFP batteries as nickel-rich NMC (the red ribbon) and inflating weighbridge weights.
+5. **Approve the run.** Decide the payments in review, then select *Approve run* as Anita Desai, the Finance Controller.
+6. **Bring your own data.** *Data & settings* takes CSV, Excel or `.eml` exports from any ERP and maps the columns automatically.
 
 Use **Ctrl K** (or **⌘K**) at any time to jump to a case, supplier, invoice or email.
 
@@ -57,16 +59,16 @@ Use **Ctrl K** (or **⌘K**) at any time to jump to a case, supplier, invoice or
 <td width="50%" valign="top">
 
 ### Payment-run gate
-Every scheduled payment gets a score from 0 to 100 and a decision: **Hold**, **Review** or **Release**. The score can be traced to each exception and its weight. Overrides are recorded.
+Every scheduled payment gets a score from 0 to 100 and a decision: **Hold**, **Review** or **Release**. The score can be traced to each exception and its weight. Overrides are recorded, and only the Finance Controller can approve the run once nothing is left in review.
 
 ### Cases and workflow
-Exceptions become cases with an owner, a due date, a status (held, under investigation, recovery in progress, closed) and an activity timeline. Teams add notes, tick off next steps and draft a memo for the CFO.
+Exceptions become cases with an owner, a due date, a status and an activity timeline. A stage pipeline (open, investigating, payment held, recovery, closed) filters the list. Teams add notes, tick off next steps and draft a memo for the CFO.
 
 ### Feedstock reconciliation
 End-of-life batteries are bought per kilogram and priced by chemistry. Each invoice is matched to its weighbridge ticket and lab assay. Over-billing is valued at the weighed quantity and the assayed grade.
 
 ### Entity links
-A map of suppliers, employees and shared PANs, bank accounts, phone numbers and addresses. It shows a shell vendor at a glance.
+A map of suppliers, employees and shared PANs, bank accounts, phone numbers and addresses. Drag nodes to rearrange it and hover one to trace its links. It shows a shell vendor at a glance.
 
 ### Mailbox screening
 Look-alike domains, display-name impersonation, reply-to redirection and bank-change requests are flagged. Each message gets a fraud-intent score, with suspicious phrases highlighted in place.
@@ -81,7 +83,7 @@ GSTIN checksum, PAN holder type, duplicate records, shared bank accounts and eac
 Plain-English questions about the run, a case, a supplier or a person, answered with case and document IDs. Works offline, or with a hosted model.
 
 ### Value
-Value held, recovered and still recoverable, broken down by risk type. A business case model with editable assumptions shows return on cost and payback.
+Value held, recovered and still recoverable, broken down by risk type. A business case model with sliders for the key assumptions shows return on cost, payback and 24 months of cumulative net benefit.
 
 ### Import any ERP extract
 Drop CSV, Excel workbooks (every sheet) or `.eml` files. Tables are recognised and columns mapped from SAP, Oracle, Tally or Zoho-style headers. You can correct the mapping before screening.
@@ -97,9 +99,35 @@ A PDF assurance report, a CSV hold list for the bank, a CSV risk register and Ma
 
 | Payment run | Case |
 | :---: | :---: |
-| <img src="docs/screenshots/payment-run.png" alt="Payment run with score, supplier, invoice, amount, main exception and hold, review or release decision for each payment" width="100%"> | <img src="docs/screenshots/case.png" alt="Case C-01 with score, status, owner, exceptions, activity timeline and next steps" width="100%"> |
+| <img src="docs/screenshots/payment-run.png" alt="Payment-run risk map: every payment plotted by risk score and amount, with draggable hold and review thresholds and a summary of what would be held" width="100%"> | <img src="docs/screenshots/case.png" alt="Case C-01 with the stage pipeline, score, status, owner, exceptions, activity timeline and next steps" width="100%"> |
 | **Feedstock reconciliation** | **Mailbox screening** |
-| <img src="docs/screenshots/feedstock.png" alt="Feedstock lots by supplier with billed and weighed weight, variance, chemistry mismatches and over-billed value" width="100%"> | <img src="docs/screenshots/mailbox.png" alt="A spoofed email with the look-alike domain compared to the domain on file and suspicious phrases highlighted" width="100%"> |
+| <img src="docs/screenshots/feedstock.png" alt="Feedstock: weighbridge variance for every lot with the tolerance band, and a flow chart of billed chemistry against lab assay" width="100%"> | <img src="docs/screenshots/mailbox.png" alt="Mailbox summary ring and warning signs, and a spoofed email with the look-alike domain compared to the domain on file" width="100%"> |
+
+</div>
+
+## Interactive charts
+
+Every chart is drawn in the browser as SVG with no chart library. Hovering or focusing any bar, dot, ribbon or cell shows its figures, and figures count up and charts draw in when a page opens. All motion is skipped for people who turn on reduced motion in their system settings.
+
+| Page | Chart | What you can do |
+| :--- | :--- | :--- |
+| Overview | Trend lines in KPI cards, payment-run ring, severity ring, weekly runs, control heat map | Select a ring segment to open those payments or cases; hover a month to see exceptions per control |
+| Payment run | Risk map (score against amount) | Drag the hold and review thresholds to see what would change, then apply them; select a dot to open the invoice |
+| Invoice | Score gauge and build-up | See how each exception moves the score towards the hold line |
+| Cases | Stage pipeline | Select a stage to filter the case list |
+| Feedstock | Weighbridge variance plot, chemistry flow | Highlight one supplier's lots; trace billed chemistry to the lab result |
+| Entity links | Link map | Drag nodes, hover to trace links, reset the layout |
+| Vendors | Spend against risk bubble chart | Select a bubble to open the supplier profile |
+| Value | Value ring, payback chart | Drag assumption sliders and watch the business case update |
+| Methodology | Scoring simulator | Tick exceptions on an imaginary payment and watch the gauge |
+
+<div align="center">
+
+| Score build-up | Scoring simulator |
+| :---: | :---: |
+| <img src="docs/screenshots/score-build-up.png" alt="Invoice drawer with a score gauge and a build-up chart showing how each exception adds to the score" width="100%"> | <img src="docs/screenshots/scoring.png" alt="Methodology scoring simulator with exception checkboxes, a gauge and the noisy-OR formula" width="100%"> |
+| **Spend and risk** | **Business case** |
+| <img src="docs/screenshots/vendors.png" alt="Bubble chart of suppliers by amount billed and risk score, sized by number of invoices" width="100%"> | <img src="docs/screenshots/value.png" alt="Value page with a ring chart by risk type, assumption sliders and a cumulative net benefit chart with the payback month marked" width="100%"> |
 
 </div>
 
@@ -183,7 +211,7 @@ Any static file server works. `tests/serve.mjs` also applies the production secu
 | `node tests/serve.mjs 8094` | Serve the site locally with production headers |
 | `node --test tests/engine.test.mjs tests/api.test.mjs` | Detection engine and API function tests (13) |
 | `node tests/browser.test.mjs http://127.0.0.1:8094` | End-to-end journeys in Chrome (23 checks, needs Playwright) |
-| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, upload, export and setting, plus axe accessibility (271 checks) |
+| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, chart interaction, upload, export and setting, plus axe accessibility (316 checks) |
 | `node scripts/generate-data.mjs` | Rebuild the bundled dataset in `data/` and `tests/expected-findings.json` |
 
 </details>
@@ -233,7 +261,9 @@ assets/js/engine.js   checks, controls, entity resolution, scoring, cases, learn
 assets/js/ml.js       isolation forest, naive Bayes, Benford, binomial tail
 assets/js/schema.js   tables, column mapping, .eml parsing
 assets/js/data.js     file import, bundled dataset, browser storage
-assets/js/graph.js    entity-link map
+assets/js/graph.js    entity-link map, dragging and link tracing
+assets/js/charts.js   SVG charts: rings, trend lines, columns, scatter, gauge, flows, heat map
+assets/js/fx.js       tooltips, count-up figures, entry motion
 assets/js/ai.js       assistant and memo drafting
 assets/js/report.js   PDF and CSV exports
 api/ai.js             optional hosted-model proxy (Vercel function)

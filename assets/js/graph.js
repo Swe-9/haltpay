@@ -121,7 +121,7 @@ export function renderGraph(g, { compact = false } = {}) {
   const edges = g.edges.map((e) => {
     const a = pos.get(e.a), b = pos.get(e.b);
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    return `<g class="edge ${e.kind}"><line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>${compact ? "" : `<text x="${mx.toFixed(1)}" y="${(my - 4).toFixed(1)}">${esc(e.label)}</text>`}</g>`;
+    return `<g class="edge ${e.kind}" data-a="${esc(e.a)}" data-b="${esc(e.b)}"><line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>${compact ? "" : `<text x="${mx.toFixed(1)}" y="${(my - 4).toFixed(1)}">${esc(e.label)}</text>`}</g>`;
   }).join("");
   // three layers: edges, then labels, then node shapes on top so every shape stays clickable
   const labels = [], shapes = [];
@@ -134,8 +134,9 @@ export function renderGraph(g, { compact = false } = {}) {
     else if (p.type === "email") shape = `<rect x="${x - 17}" y="${y - 12}" width="34" height="24" rx="4" fill="${c}"/><path d="M${x - 17} ${y - 10} L${x} ${+y + 3} L${+x + 17} ${y - 10}" fill="none" stroke="#fff" stroke-width="2"/>`;
     else shape = `<rect x="${x - 19}" y="${y - 19}" width="38" height="38" rx="9" fill="${c}"/><text class="ico w" x="${x}" y="${(+y + 5).toFixed(1)}">${p.risk ?? ""}</text>`;
     const sub = !compact && p.sub ? `<text class="sub" x="${x}" y="${(+y + (p.type === "attr" ? 34 : 44)).toFixed(1)}">${esc(p.sub.length > 38 ? p.sub.slice(0, 36) + "…" : p.sub)}</text>` : "";
-    if (!(compact && p.type === "attr")) labels.push(`<g class="nlabel" data-node="${esc(p.id)}"><text class="lbl" x="${x}" y="${(+y + (p.type === "attr" ? 24 : 32)).toFixed(1)}">${label}</text>${sub}</g>`);
-    shapes.push(`<g class="node ${p.type}" data-node="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.label)}${p.sub ? `, ${esc(p.sub)}` : ""}">${shape}<title>${esc(p.label)}${p.sub ? ` · ${esc(p.sub)}` : ""}</title></g>`);
+    const at = `data-node="${esc(p.id)}" data-ox="${x}" data-oy="${y}"`;
+    if (!(compact && p.type === "attr")) labels.push(`<g class="nlabel" ${at}><text class="lbl" x="${x}" y="${(+y + (p.type === "attr" ? 24 : 32)).toFixed(1)}">${label}</text>${sub}</g>`);
+    shapes.push(`<g class="node ${p.type}" ${at} data-x="${x}" data-y="${y}" tabindex="0" role="button" aria-label="${esc(p.label)}${p.sub ? `, ${esc(p.sub)}` : ""}" data-tip="${esc(p.label)}${p.sub ? `\n${esc(p.sub)}` : ""}">${shape}</g>`);
   }
   const nodes = labels.join("") + shapes.join("");
   // fit the view to the nodes so small clusters are readable
@@ -153,5 +154,60 @@ export function nodeDetail(A, id) {
   if (t === "e") return { kind: "employee", obj: A.employees.find((e) => e.emp_id === ref) };
   if (t === "m") return { kind: "email", obj: A.emails.find((m) => m.email_id === ref) };
   return { kind: "attr", obj: { key: ref } };
+}
+
+// Drag nodes to rearrange the map; hovering or focusing a node fades everything it is not linked to.
+export function initGraphInteraction() {
+  let drag = null, suppressClick = false;
+  const svgPoint = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const sel = (id) => CSS.escape(id);
+  const moveTo = (svg, id, x, y) => {
+    for (const g of svg.querySelectorAll(`[data-node="${sel(id)}"]`)) g.setAttribute("transform", `translate(${(x - +g.dataset.ox).toFixed(1)} ${(y - +g.dataset.oy).toFixed(1)})`);
+    for (const ed of svg.querySelectorAll(`.edge[data-a="${sel(id)}"], .edge[data-b="${sel(id)}"]`)) {
+      const l = ed.querySelector("line"), end = ed.dataset.a === id ? 1 : 2;
+      l.setAttribute(`x${end}`, x.toFixed(1)); l.setAttribute(`y${end}`, y.toFixed(1));
+      const t = ed.querySelector("text");
+      if (t) { t.setAttribute("x", ((+l.getAttribute("x1") + +l.getAttribute("x2")) / 2).toFixed(1)); t.setAttribute("y", ((+l.getAttribute("y1") + +l.getAttribute("y2")) / 2 - 4).toFixed(1)); }
+    }
+  };
+  const clear = (svg) => { svg.classList.remove("focusing"); svg.querySelectorAll(".hl").forEach((n) => n.classList.remove("hl")); };
+  const trace = (svg, id) => {
+    clear(svg);
+    const near = new Set([id]);
+    for (const ed of svg.querySelectorAll(".edge")) if (ed.dataset.a === id || ed.dataset.b === id) { ed.classList.add("hl"); near.add(ed.dataset.a); near.add(ed.dataset.b); }
+    for (const g of svg.querySelectorAll("[data-node]")) if (near.has(g.dataset.node)) g.classList.add("hl");
+    svg.classList.add("focusing");
+  };
+  document.addEventListener("pointerdown", (e) => {
+    const n = e.target.closest?.("svg.graph .node");
+    if (!n || e.button !== 0) return;
+    const svg = n.ownerSVGElement, p = svgPoint(svg, e);
+    drag = { svg, n, id: n.dataset.node, sx: p.x, sy: p.y, x: +n.dataset.x, y: +n.dataset.y, moved: false };
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const p = svgPoint(drag.svg, e), dx = p.x - drag.sx, dy = p.y - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) { drag.moved = true; drag.svg.classList.add("dragging"); try { drag.n.setPointerCapture(e.pointerId); } catch { /* pointer already released */ } }
+    const x = drag.x + dx, y = drag.y + dy;
+    moveTo(drag.svg, drag.id, x, y);
+    drag.n.dataset.x = x.toFixed(1); drag.n.dataset.y = y.toFixed(1);
+  });
+  const end = () => {
+    if (drag?.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); drag.svg.classList.remove("dragging"); }
+    drag = null;
+  };
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("click", (e) => { if (suppressClick && e.target.closest?.("svg.graph")) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
+  document.addEventListener("pointerover", (e) => {
+    const svg = e.target.closest?.("svg.graph");
+    if (!svg || drag?.moved) return;
+    const n = e.target.closest("[data-node]");
+    if (n) trace(svg, n.dataset.node); else clear(svg);
+  });
+  document.addEventListener("pointerout", (e) => { const svg = e.target.closest?.("svg.graph"); if (svg && !svg.contains(e.relatedTarget) && !drag) clear(svg); });
+  document.addEventListener("focusin", (e) => { const n = e.target.closest?.("svg.graph .node"); if (n) trace(n.ownerSVGElement, n.dataset.node); });
+  document.addEventListener("focusout", (e) => { const n = e.target.closest?.("svg.graph .node"); if (n) clear(n.ownerSVGElement); });
 }
 export { emailDomain };

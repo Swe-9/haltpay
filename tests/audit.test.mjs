@@ -107,6 +107,7 @@ for (const href of navs) {
   if (axePage) {
     await axePage.goto(`${BASE}/${href}`);
     await axePage.waitForTimeout(300);
+    await axePage.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 });
     await axePage.addScriptTag({ path: AXE });
     const r = await axePage.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0]?.target?.join(" ") })));
     const serious = r.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -114,7 +115,7 @@ for (const href of navs) {
     if (r.length) notes.push(`${href} axe minor: ${r.filter((v) => !serious.includes(v)).map((v) => `${v.id}(${v.n})`).join(", ")}`);
   }
 }
-if (axePage) { await axePage.goto(`${BASE}/`); await axePage.waitForTimeout(400); await axePage.addScriptTag({ path: AXE });
+if (axePage) { await axePage.goto(`${BASE}/`); await axePage.waitForTimeout(400); await axePage.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 }); await axePage.addScriptTag({ path: AXE });
   const r = await axePage.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id} ${v.nodes[0]?.target}`));
   ok(!r.length, `portal axe: ${r.join("; ") || "clean"}`); }
 
@@ -319,6 +320,128 @@ await page.click('[data-action="llm-test"]'); await page.waitForFunction(() => /
 ok(true, "connection test reports the built-in model");
 await go("#/app/cases/C-03"); await page.click('[data-action="decide"][data-d="dismissed"]').catch(() => {}); await go("#/app/data");
 if (await page.$('[data-action="learn-reset"]')) { await page.click('[data-action="learn-reset"]'); await page.click('.modal [data-m="1"]'); await page.waitForTimeout(150); ok(!(await page.$('[data-action="learn-reset"]')), "learned weights reset"); }
+
+// ---------------------------------------------------------------- charts and interactions
+section("Charts and interactions");
+const tap = (sel) => page.$eval(sel, (el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+const slide = (sel, v) => page.$eval(sel, (el, val) => { el.value = String(val); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
+await go("#/app/overview");
+ok((await count(".kpi .spark")) >= 4, "KPI cards show trend lines");
+ok((await count(".donut .arc")) >= 4, "payment-run and severity rings render");
+ok((await count(".heat td.hc")) >= 24, "control heat map renders");
+await page.hover(".cols .col:last-child"); await page.waitForTimeout(100);
+ok(await page.isVisible(".tip") && (await text(".tip")).includes("Released"), "hovering a payment-run column shows its figures");
+await page.hover(".heat td.h4, .heat td.h3"); await page.waitForTimeout(100);
+ok((await text(".tip")).includes("exception"), "hovering a heat-map cell shows the month and count");
+await page.click('.dlegend [data-action="run-go"][data-f="hold"]'); await page.waitForTimeout(300);
+ok(page.url().endsWith("#/app/run") && (await count("tr[data-inv]")) === key.scheduledBlock.length, "Hold in the run ring opens the held payments");
+await go("#/app/overview");
+await page.click('.dlegend [data-action="cases-go"][data-f="critical"]'); await page.waitForTimeout(300);
+ok(page.url().endsWith("#/app/cases") && (await count(".citem.sev-critical")) === (await count(".citem")), "Critical in the severity ring opens critical cases");
+
+await go("#/app/run");
+await page.click('[data-action="runfilter"][data-f="all"]'); await page.waitForTimeout(80);
+ok((await count(".riskmap .pt")) === all, "risk map plots every payment in the run");
+const holdDots = () => page.$$eval(".riskmap .pt", (p) => p.filter((x) => x.getAttribute("fill") === "#b42318").length);
+const h0 = await holdDots();
+await slide('[data-wi="hold"]', 35);
+ok((await holdDots()) > h0 && (await text("#wi-sum")).includes("held compared with now"), "lowering the hold threshold recolours the map and shows the change");
+ok(await page.$eval('[data-wi="review"]', (el) => +el.value < 35), "review threshold is kept below the hold threshold");
+await page.click('[data-action="wi-reset"]');
+ok((await holdDots()) === h0 && (await text("#wi-sum")).includes("Current thresholds"), "what-if reset restores the current thresholds");
+await slide('[data-wi="hold"]', 80);
+await page.click('[data-action="wi-apply"]'); await page.waitForSelector(".modal"); await page.click('.modal [data-m="1"]'); await page.waitForTimeout(250);
+ok((await page.inputValue('[data-wi="hold"]')) === "80" && (await text(".toast")).includes("hold at 80"), "applying thresholds re-screens the run");
+await go("#/app/data"); await page.click('[data-action="settings-reset"]'); await page.waitForTimeout(150);
+await go("#/app/run");
+await page.focus(".riskmap .pt"); await page.waitForTimeout(80);
+ok(await page.isVisible(".tip"), "focusing a dot shows its details");
+await page.keyboard.press("Enter"); await page.waitForSelector(".drawer .scorepanel");
+ok(true, "Enter on a dot opens the invoice");
+await closeDrawer();
+await tap('.riskmap .pt[data-score="100"]'); await page.waitForSelector(".drawer .bu-row.tot");
+const headScore = await text(".drawer .dh .scorebox b"), buScore = await text(".drawer .bu-row.tot .bu-v");
+ok(headScore === buScore && (await count(".drawer .bu-row")) >= 3 && !!(await page.$(".drawer .gauge .needle")), `score build-up adds up to the score (${buScore})`);
+await closeDrawer();
+await page.selectOption("#role-select", "audit"); await go("#/app/run");
+await page.click('[data-action="approve-run"]'); await page.waitForSelector(".toast");
+ok((await text(".toast")).includes("Only the Finance Controller"), "only the Finance Controller can approve the run");
+await page.selectOption("#role-select", "controller"); await go("#/app/run");
+await page.click('[data-action="approve-run"]'); await page.waitForTimeout(150);
+ok((await text(".toast")).includes("in review first") && (await count("tr[data-inv]")) === (await count("tr[data-inv] button.on.review")), "approval waits for the payments in review and shows them");
+while (await page.$("tr[data-inv] button.on.review")) { await page.click('tr[data-inv] button[data-d="hold"]:not(.on)'); await page.waitForTimeout(60); }
+await page.click('[data-action="approve-run"]'); await page.waitForSelector(".modal"); await page.click('.modal [data-m="1"]'); await page.waitForTimeout(150);
+ok(!!(await page.$(".banner")) && !!(await page.$(".confetti")), "approving the run shows the approval and a celebration");
+ok(await page.$eval('tr[data-inv] button[data-action="rundec"]', (b) => b.disabled), "decisions are locked after approval");
+await page.reload(); await page.waitForTimeout(500);
+ok((await text(".banner")).includes("Anita Desai"), "approval persists after reload");
+await page.click('[data-action="unapprove"]'); await page.waitForTimeout(100);
+ok(!(await page.$(".banner")) && !!(await page.$('[data-action="approve-run"]')), "reopening the run unlocks it");
+await page.click('[data-action="run-reset"]'); await page.click('.modal [data-m="1"]'); await page.waitForTimeout(100);
+
+await go("#/app/cases");
+const stages = await page.$$eval(".pipe .pn", (n) => n.map((x) => +x.textContent));
+ok(stages.length === 5 && stages.reduce((a, b) => a + b, 0) === filt.all, `case pipeline stages add up to all cases (${stages.join("/")})`);
+await page.click('.pipe button[data-s="closed"]'); await page.waitForTimeout(100);
+ok((await count(".citem")) === stages[4] && (await page.getAttribute('.pipe button[data-s="closed"]', "aria-pressed")) === "true", "selecting a stage filters the case list");
+await page.click('.pipe button[data-s="closed"]'); await page.waitForTimeout(100);
+ok(!(await page.$(".pipe button.on")), "selecting the stage again clears it");
+await go("#/app/cases/C-05");
+for (const b of await page.$$(".actions-list input[data-done]")) if (!(await b.isChecked())) await b.check();
+await page.waitForTimeout(80);
+ok((await text(".toast")).includes("All next steps complete for C-05"), "finishing every next step is celebrated");
+for (const b of await page.$$(".actions-list input[data-done]")) await b.uncheck();
+
+await go("#/app/feedstock");
+ok((await count(".feedmap .pt")) >= 50 && (await count(".flows .rib.bad")) >= 1, "feedstock variance plot and chemistry flow render");
+const supChips = await page.$$('[data-action="feed-sup"]');
+await supChips[1].click();
+ok((await count(".feedmap .pt.dim")) > 0 && (await count(".chip.on")) === 1, "a supplier chip highlights that supplier's lots");
+await supChips[0].click();
+ok((await count(".feedmap .pt.dim")) === 0, "All suppliers clears the highlight");
+await page.hover(".flows .rib.bad"); await page.waitForTimeout(80);
+ok((await text(".tip")).includes("assayed"), "chemistry ribbons explain billed against assayed");
+await tap(".feedmap .pt[data-inv]"); await page.waitForSelector(".drawer"); await closeDrawer();
+
+await go("#/app/graph");
+const gnode = await page.$("svg.graph .node.vendor"), gid = await gnode.getAttribute("data-node"), gb = await gnode.boundingBox();
+await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await page.mouse.down();
+await page.mouse.move(gb.x + gb.width / 2 + 70, gb.y + gb.height / 2 + 40, { steps: 8 }); await page.mouse.up();
+const gsel = `svg.graph .node[data-node="${gid}"]`;
+ok(((await page.getAttribute(gsel, "transform")) || "").startsWith("translate"), "entity-map nodes can be dragged");
+const lineOk = await page.$eval("svg.graph", (s, id) => { const n = s.querySelector(`.node[data-node="${CSS.escape(id)}"]`); const e = s.querySelector(`.edge[data-a="${CSS.escape(id)}"] line, .edge[data-b="${CSS.escape(id)}"] line`); if (!e) return true; const end = e.parentNode.dataset.a === id ? 1 : 2; return Math.abs(+e.getAttribute(`x${end}`) - +n.dataset.x) < 0.2; }, gid);
+ok(lineOk, "links follow a dragged node");
+await page.hover(gsel); await page.waitForTimeout(80);
+ok(await page.$eval("svg.graph", (s) => s.classList.contains("focusing")) && (await count("svg.graph .edge.hl, svg.graph .node.hl")) >= 2, "hovering a node traces its links");
+await page.click('[data-action="graph-reset"]'); await page.waitForTimeout(100);
+ok(!(await page.getAttribute(gsel, "transform")), "Reset layout restores the map");
+
+await go("#/app/inbox");
+ok((await count(".donut .arc")) >= 2 && (await count(".hbars .row")) >= 3, "mailbox summary shows the split and warning signs");
+await go("#/app/vendors");
+ok((await count(".vmap .pt")) >= 30, "supplier bubble chart renders");
+await tap(".vmap .pt"); await page.waitForSelector(".drawer .kv");
+ok(true, "a supplier bubble opens the profile"); await closeDrawer();
+
+await go("#/app/value"); await page.waitForTimeout(1000);
+const roiA = await text(".bigfig.pos");
+await slide('[data-wi-model="caught"]', 20);
+ok((await text(".bigfig.pos")) !== roiA && (await page.inputValue('[data-model="caught"]')) === "20", "assumption slider updates the business case and the matching input");
+ok(!!(await page.$(".netline .mk")) && (await count(".donut .arc")) >= 4, "payback chart marks the payback month; value ring renders");
+await page.click('[data-action="model-reset"]');
+
+await go("#/app/method");
+const s0 = +(await text("#sim-out .gv"));
+await page.check('[data-sim="EMP_PAN"]');
+ok(+(await text("#sim-out .gv")) > s0 && (await text("#sim-dec")).includes("Hold"), "ticking a strong exception moves the example score to Hold");
+await page.click('[data-action="sim-clear"]');
+ok((await text("#sim-out .gv")) === "0" && (await text("#sim-dec")).includes("Release"), "Clear resets the example score");
+
+const rmCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+const rm = await rmCtx.newPage();
+await rm.goto(`${BASE}/#/app/overview`); await rm.waitForSelector(".kpi .v");
+ok(!(await rm.$eval("#view", (v) => v.classList.contains("anim"))), "animations are skipped when reduced motion is preferred");
+await rmCtx.close();
 
 // ---------------------------------------------------------------- routes, keyboard, mobile
 section("Routes, keyboard, 404, mobile");

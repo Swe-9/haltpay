@@ -1,13 +1,15 @@
 // HaltPay Payment Assurance for Reverra Materials: routing, state and all views.
 import { analyze, DEFAULTS, SIGNALS, CONTROLS, controlStats, learnWeights } from "./engine.js";
-import { esc, money, fmtDate, fmtDateTime, parseDate, setCurrency, currency, sum, parseGSTIN, parsePAN, normInvoiceNo } from "./util.js";
+import { esc, money, fmtDate, fmtDateTime, parseDate, setCurrency, currency, sum, parseGSTIN, parsePAN, normInvoiceNo, hashString, DAY } from "./util.js";
 import { BENFORD, benford } from "./ml.js";
 import { TABLES } from "./schema.js";
 import { buildDataset, clearDataset, datasetId, DATA_FILES, DEFAULT_DATASET, loadActivity, loadDataset, loadDefaultData, readFile, remap, saveDataset, store } from "./data.js";
-import { buildGraph, renderGraph, nodeDetail } from "./graph.js";
+import { buildGraph, renderGraph, nodeDetail, initGraphInteraction } from "./graph.js";
 import { answer, llmEnabled, llmLabel, loadLLM, saveLLM, testConnection, proxyStatus, memo, md } from "./ai.js";
 import { download, holdListCSV, riskRegisterCSV, findingsJSON, pdfReport } from "./report.js";
 import { icon } from "./icons.js";
+import { COL, PALETTE, donut, sparkline, columns, scatter, gauge, buildUp, flows, heat, netLine, niceMax, logTicks } from "./charts.js";
+import { initTips, hideTip, enter, confetti } from "./fx.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const ROLES = {
@@ -24,6 +26,7 @@ const S = {
   llm: loadLLM(), chat: [], memo: {}, view: "overview", arg: null, runFilter: "all", caseFilter: "open", vq: "", graphScope: "suspicious", graphSel: null,
   model: store.get("model", null), busy: false, role: store.get("role", "controller"),
   sort: { run: { key: "risk", dir: -1 }, vendors: { key: "risk", dir: -1 } },
+  caseStage: null, feedSup: null, wi: null, approved: null, sim: new Set(["NEW_VENDOR", "BANK_CHANGE_RECENT"]), screen: "",
 };
 if (!ROLES[S.role]) S.role = "controller";
 setCurrency(store.get("currency", "₹"));
@@ -39,6 +42,8 @@ const sigW = (s) => (s.w !== undefined ? s.w : S.learned.weights[s.code] ?? SIGN
 const bySig = (a, b) => sigW(b) - sigW(a);
 const TIER_DEC = { block: "hold", review: "review", clear: "release" };
 const DEC_LABEL = { hold: "Hold", review: "Review", release: "Release" };
+const DEC_COL = { hold: COL.hold, review: COL.review, release: COL.release };
+const TIER_COL = { block: COL.hold, review: COL.review, clear: COL.release };
 const SEV_LABEL = { critical: "Critical", high: "High", medium: "Medium" };
 const decisionOf = (i) => S.runDec[i.doc_id] || TIER_DEC[i.tier];
 const m = (n) => money(n, { compact: true });
@@ -50,13 +55,16 @@ const cutoff = () => (S.A?.kpis.runDate ? new Date(+S.A.kpis.runDate - 86400000 
 const userName = (u) => (u === "system" ? "HaltPay" : S.A?.employees.find((x) => x.user_id === u)?.name || Object.values(ROLES).find((r) => r.user === u)?.name || u || "—");
 const who = (u) => { const e = S.A?.employees.find((x) => x.user_id === u); return e ? `${e.name} (${e.designation || e.department})` : u || "—"; };
 const me = () => ROLES[S.role];
+const pctOf = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
+const kg = (n) => `${Math.round(n).toLocaleString("en-IN")} kg`;
 function toast(msg) { document.querySelectorAll(".toast").forEach((t) => t.remove()); const t = Object.assign(document.createElement("div"), { className: "toast", textContent: msg, role: "status" }); document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
 function openDrawer(head, body) {
   closeDrawer();
   document.body.insertAdjacentHTML("beforeend", `<div class="drawer-bg" data-action="close-drawer"></div><aside class="drawer" role="dialog" aria-modal="true" tabindex="-1"><div class="dh">${head}<button class="btn sm ghost x" data-action="close-drawer" aria-label="Close">${icon("x", 16)}</button></div><div class="db">${body}</div></aside>`);
   $(".drawer").focus();
+  enter($(".drawer"));
 }
-function closeDrawer() { document.querySelectorAll(".drawer, .drawer-bg").forEach((e) => e.remove()); }
+function closeDrawer() { hideTip(); document.querySelectorAll(".drawer, .drawer-bg").forEach((e) => e.remove()); }
 const card = (title, body, { right = "", flush = false, id = "" } = {}) => `<section class="card"${id ? ` id="${id}"` : ""}><div class="hd"><h3>${title}</h3>${right ? `<div class="r">${right}</div>` : ""}</div><div class="bd${flush ? " flush" : ""}">${body}</div></section>`;
 const sigRow = (s) => {
   const w = sigW(s), def = SIGNALS[s.code], ctl = controlOf(s.code);
@@ -168,6 +176,7 @@ async function useDefault() {
 }
 function analyzeNow() {
   S.decisions = store.get(`dec.${S.id}`, {}); S.runDec = store.get(`run.${S.id}`, {}); S.done = store.get(`done.${S.id}`, {}); S.notes = store.get(`notes.${S.id}`, {});
+  S.approved = store.get(`approved.${S.id}`, null); S.wi = null;
   let A = analyze(S.data, { settings: S.settings });
   const L = learnWeights(A.cases, S.decisions);
   if (Object.keys(L.weights).length) A = analyze(S.data, { settings: S.settings, weights: L.weights });
@@ -191,8 +200,11 @@ async function route() {
   renderTopbar();
   if (!h.startsWith("app")) {
     $("#workspace").hidden = true; $("#portal").hidden = false;
+    hideTip();
     $("#portal").innerHTML = renderPortal(S.A);
     document.title = "Payment Assurance · Reverra Materials";
+    if (S.screen !== "portal") enter($("#portal"));
+    S.screen = "portal";
     return;
   }
   $("#portal").hidden = true; $("#workspace").hidden = false;
@@ -201,6 +213,8 @@ async function route() {
   const changed = view !== S.view;
   S.view = view; S.arg = arg ? decodeURIComponent(arg) : null;
   render();
+  if (changed || S.screen !== "app") enter($("#view"));
+  S.screen = "app";
   if (changed) { window.scrollTo(0, 0); if (booted) $("#view").focus({ preventScroll: true }); }
   booted = true;
 }
@@ -227,6 +241,7 @@ const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map((i) => [i
 
 function render() {
   const A = S.A;
+  hideTip();
   $("#sidenav").innerHTML = NAV.map(([g, items]) => `<div class="grp">${g}</div>${items.map(([id, ic, label, cnt, alert]) => {
     const n = A && cnt ? cnt(A) : 0;
     return `<a href="#/app/${id}" class="${S.view === id ? "on" : ""}"${S.view === id ? ' aria-current="page"' : ""}>${icon(ic, 17)}${label}${n ? `<span class="cnt ${alert ? "alert" : ""}">${n}</span>` : ""}</a>`;
@@ -271,18 +286,56 @@ function runHistory(A, n = 12) {
 function runChart(A) {
   const runs = runHistory(A);
   if (!runs.length) return `<div class="empty">No payment runs.</div>`;
-  const W = 620, H = 200, P = 46, bw = Math.min(30, (W - P - 10) / runs.length - 10);
-  const max = Math.max(...runs.map((r) => r.released + r.flagged)) * 1.12;
-  const y = (v) => H - 24 - (v / max) * (H - 40);
-  const x = (k) => P + 8 + k * ((W - P - 16) / runs.length);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly payment runs: released and held">
-    ${[0.5, 1].map((f) => `<line x1="${P}" x2="${W - 6}" y1="${y((max / 1.12) * f)}" y2="${y((max / 1.12) * f)}" stroke="#edf0f6"/><text class="axis" x="${P - 6}" y="${y((max / 1.12) * f) + 3}" text-anchor="end">${esc(m((max / 1.12) * f))}</text>`).join("")}
-    <line x1="${P}" x2="${W - 6}" y1="${H - 24}" y2="${H - 24}" stroke="#dde3ec"/>
-    ${runs.map((r, k) => `<g><title>${fmtDate(r.date)}: released ${money(r.released)}, ${r.current ? "held" : "flagged"} ${money(r.flagged)}</title>
-      <rect x="${x(k)}" y="${y(r.released)}" width="${bw}" height="${H - 24 - y(r.released)}" rx="2" fill="${r.current ? "#a9bcf0" : "#3a5fd0"}"/>
-      ${r.flagged ? `<rect x="${x(k)}" y="${y(r.released + r.flagged)}" width="${bw}" height="${y(r.released) - y(r.released + r.flagged)}" rx="2" fill="#b42318"/>` : ""}
-      <text class="axis" x="${x(k) + bw / 2}" y="${H - 8}" text-anchor="middle">${fmtDate(r.date).slice(0, 6)}</text></g>`).join("")}</svg>
-    <div class="legend"><span><i style="background:#3a5fd0"></i>Released</span><span><i style="background:#b42318"></i>Held or flagged</span><span><i style="background:#a9bcf0"></i>Current run</span></div>`;
+  return columns(runs, {
+    label: "Weekly payment runs: released and held", fmt: m,
+    series: [{ key: "released", color: (r) => (r.current ? COL.blueL : "#3a5fd0") }, { key: "flagged", color: COL.hold }],
+    xlab: (r) => fmtDate(r.date).slice(0, 6),
+    tip: (r) => `${r.current ? "Next run, " : ""}${fmtDate(r.date)}\nReleased ${money(r.released)}\n${r.current ? "On hold" : "Flagged"} ${money(r.flagged)} (${pctOf(r.flagged, r.released + r.flagged)})`,
+    attrs: (r) => (r.current ? ` data-action="run-go" data-f="all"` : ""),
+  }) + `<div class="legend"><span><i style="background:#3a5fd0"></i>Released</span><span><i style="background:${COL.hold}"></i>Held or flagged</span><span><i style="background:${COL.blueL}"></i>Next run (click to open)</span></div>`;
+}
+
+// trends for the KPI cards
+const monthStart = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+function monthKeys(A, n = 12) {
+  const end = A.kpis.asOf || new Date();
+  return Array.from({ length: n }, (_, k) => new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - (n - 1 - k), 1)));
+}
+const monthIdx = (keys, d) => (d ? keys.findIndex((k) => +k === monthStart(d)) : -1);
+const monthLabel = (d, long = false) => d.toLocaleDateString("en-IN", { month: long ? "long" : "short", year: long ? "numeric" : undefined, timeZone: "UTC" });
+const closedAt = (c) => activityOf(c).find((r) => /^Closed/.test(r.status || ""))?.date || null;
+function openTrend(A, n = 12) {
+  const end = +(A.kpis.asOf || new Date());
+  const past = Array.from({ length: n - 1 }, (_, k) => end - (n - 1 - k) * 7 * DAY).map((t) => A.cases.filter((c) => +openedOf(c) <= t && !(closedAt(c) && +closedAt(c) <= t)).length);
+  return [...past, A.cases.filter((c) => !isClosed(c)).length];
+}
+function recoveredTrend(A) {
+  const keys = monthKeys(A), rows = A.cases.flatMap((c) => activityOf(c).filter((r) => r.status === "Closed - recovered" && r.date));
+  return keys.map((k, i) => sum(rows.filter((r) => +r.date < (keys[i + 1] ? +keys[i + 1] : Infinity)).map((r) => Number(r.amount) || 0)));
+}
+function screenTrend(A) {
+  const keys = monthKeys(A), out = keys.map(() => 0);
+  for (const i of A.invoices) { const k = monthIdx(keys, i.invoice_date); if (k >= 0) out[k]++; }
+  return out;
+}
+
+// exceptions per control per month
+function controlHeat(A) {
+  const keys = monthKeys(A);
+  const rows = CONTROLS.map((c) => {
+    const cells = keys.map(() => 0);
+    for (const i of A.invoices) {
+      if (!i.signals.some((s) => c.codes.includes(s.code) && (s.w === undefined || s.w > 0.1))) continue;
+      const k = monthIdx(keys, i.invoice_date); if (k >= 0) cells[k]++;
+    }
+    if (c.emails) for (const e of A.emails) { if (e.tier === "clear") continue; const k = monthIdx(keys, e.received_at); if (k >= 0) cells[k]++; }
+    return { c, cells };
+  }).filter((r) => sum(r.cells));
+  if (!rows.length) return `<p class="small muted">No exceptions in the last 12 months.</p>`;
+  return `<div class="tblwrap">${heat(rows.map(({ c, cells }) => ({
+    label: `<span class="mono">${c.id}</span>${esc(c.name)}`, total: sum(cells),
+    cells: cells.map((v, k) => ({ v, tip: `${c.id} · ${c.name}\n${monthLabel(keys[k], true)}: ${v} exception${v === 1 ? "" : "s"}\nOwner: ${c.owner}` })),
+  })), keys.map((k) => monthLabel(k)), { caption: "Exceptions by control and month", totalLabel: "12 mo" })}</div>`;
 }
 const actRow = (r, withCase = true) => `<li class="tl-item"><span class="tl-dot ${r.status ? STATUS_CLS[r.status] || "" : ""}"></span><div><div class="tl-head"><b>${esc(userName(r.user_id))}</b> · ${esc(r.action)}${withCase && r.c ? ` · <a href="#/app/cases/${r.c.id}">${r.c.id}</a>` : ""}<span class="tl-time">${fmtDateTime(r.date)}</span></div>${r.note ? `<div class="tl-note">${esc(r.note)}</div>` : ""}</div></li>`;
 
@@ -306,6 +359,7 @@ function renderPortal(A) {
         <div class="p-facts"><div><b>${m(recoveredYTD(A))}</b>recovered this year</div><div><b>${openCases.length}</b>open cases</div><div><b>${k.invoices}</b>invoices screened</div><div><b>${CONTROLS.length}</b>controls</div></div></div>
       ${k.runDate ? `<div class="runcard"><div class="rc-top"><div><div class="t">Next payment run</div><div class="d">${fmtDate(k.runDate)}</div></div><a class="btn primary" href="#/app/run">Review run ${icon("chevron", 15)}</a></div>
         <div class="rc-grid"><div><div class="l">Payments</div><div class="v">${t.count}</div></div><div><div class="l">Value</div><div class="v">${m(t.total)}</div></div><div><div class="l">On hold</div><div class="v" style="color:var(--hold)">${m(t.hold.a)}</div></div><div><div class="l">For review</div><div class="v" style="color:var(--review)">${t.review.n}</div></div></div>
+        <div class="rc-gate">${gateOnly(t)}</div>
         <div class="rc-foot"><span>${icon("clock", 14)} Cut-off ${cut ? `${fmtDate(cut)}, 17:00` : "—"}</span><span>${t.release.n} cleared</span></div></div>` : ""}
     </div></div>
     <div class="p-wrap">
@@ -326,62 +380,164 @@ function renderPortal(A) {
 // ---------------------------------------------------------------------------------------------
 // Overview
 // ---------------------------------------------------------------------------------------------
-const gateBar = (t) => {
+const gateTip = (t, d) => `${DEC_LABEL[d]}\n${t[d].n} payment${t[d].n === 1 ? "" : "s"} · ${money(t[d].a)}\n${pctOf(t[d].a, t.total)} of the run by value`;
+const gateOnly = (t) => {
   const w = (x) => (t.total ? (x / t.total) * 100 : 0);
-  return `<div class="gate" role="img" aria-label="Payment run split by decision"><i class="h" style="width:${w(t.hold.a)}%"></i><i class="r" style="width:${w(t.review.a)}%"></i><i class="c" style="width:${w(t.release.a)}%"></i></div>
+  return `<div class="gate" role="img" aria-label="Payment run split: hold ${t.hold.n}, review ${t.review.n}, release ${t.release.n}"><i class="h" style="width:${w(t.hold.a)}%" data-tip="${esc(gateTip(t, "hold"))}"></i><i class="r" style="width:${w(t.review.a)}%" data-tip="${esc(gateTip(t, "review"))}"></i><i class="c" style="width:${w(t.release.a)}%" data-tip="${esc(gateTip(t, "release"))}"></i></div>`;
+};
+const gateBar = (t) => {
+  return `${gateOnly(t)}
   <div class="legend"><span><i style="background:var(--hold)"></i>Hold <b>${t.hold.n}</b> · ${money(t.hold.a)}</span><span><i style="background:#e08a2d"></i>Review <b>${t.review.n}</b> · ${money(t.review.a)}</span><span><i style="background:#2f9e6e"></i>Release <b>${t.release.n}</b> · ${money(t.release.a)}</span><span style="margin-left:auto">Total <b>${t.count}</b> · ${money(t.total)}</span></div>`;
 };
 const caseRows = (cases) => cases.map((c) => `<tr class="click" data-case="${c.id}"><td class="mono">${c.id}</td><td>${st(c.severity, SEV_LABEL[c.severity])}</td><td><b>${esc(c.title)}</b><div class="sub">${esc(ownerOf(c))}</div></td><td class="num">${m(atStake(c))}</td><td>${statusChip(statusOf(c))}</td></tr>`).join("");
 
+function runDonut(t) {
+  const segs = [["hold", COL.hold], ["review", COL.review], ["release", COL.release]];
+  const ring = donut(segs.map(([d, c]) => ({ value: t[d].a, color: c, tip: gateTip(t, d), attrs: `data-action="run-go" data-f="${d}"` })), { center: m(t.total), sub: `${t.count} payments`, label: `Payment run by value: hold ${money(t.hold.a)}, review ${money(t.review.a)}, release ${money(t.release.a)}` });
+  const legend = `<ul class="dlegend">${segs.map(([d, c]) => `<li><button data-action="run-go" data-f="${d}"><i style="background:${c}"></i>${DEC_LABEL[d]}<span class="s">${t[d].n} payment${t[d].n === 1 ? "" : "s"}</span><span class="v">${money(t[d].a)}</span><span class="go">${icon("chevron", 14)}</span></button></li>`).join("")}</ul>`;
+  return `<div class="dwrap">${ring}${legend}</div>`;
+}
+function severityDonut(open) {
+  const sev = [["critical", COL.hold], ["high", COL.review], ["medium", COL.blue]];
+  const n = (s) => open.filter((c) => c.severity === s);
+  const ring = donut(sev.map(([s, c]) => ({ value: n(s).length, color: c, tip: `${SEV_LABEL[s]}\n${n(s).map((x) => x.id).join(", ") || "None"}\n${m(sum(n(s).map(atStake)))} at stake` })), { center: String(open.length), sub: "open cases", label: `Open cases by severity: ${sev.map(([s]) => `${SEV_LABEL[s]} ${n(s).length}`).join(", ")}` });
+  const legend = `<ul class="dlegend">${sev.map(([s, c]) => `<li><button data-action="cases-go" data-f="${s === "critical" ? "critical" : "open"}"><i style="background:${c}"></i>${SEV_LABEL[s]}<span class="s">${m(sum(n(s).map(atStake)))}</span><span class="v">${n(s).length}</span><span class="go">${icon("chevron", 14)}</span></button></li>`).join("")}</ul>`;
+  return `<div class="dwrap">${ring}${legend}</div>`;
+}
+
 function vOverview(A) {
-  const k = A.kpis, t = runTotals(A), ctl = controlStats(A);
+  const k = A.kpis, t = runTotals(A);
   const open = A.cases.filter((c) => !isClosed(c));
+  const runs = runHistory(A), rec = recoveredYTD(A), recv = recoverableOpen(A), share = rec + recv ? rec / (rec + recv) : 0;
   const byDept = {};
   for (const c of A.cases) for (const d of c.sources) byDept[d] = (byDept[d] || 0) + 1;
   return ph("Overview", "", `<button class="btn" data-action="pdf">${icon("download", 15)}Report</button><a class="btn primary" href="#/app/run">Payment run</a>`)
   + `<div class="grid g5">
-    <div class="kpi hold"><div class="l">${icon("hold")}On hold</div><div class="v">${m(t.hold.a)}</div><div class="s">${t.hold.n} payments · ${k.runDate ? fmtDate(k.runDate) : ""}</div></div>
-    <div class="kpi release"><div class="l">${icon("check")}Recovered</div><div class="v">${m(recoveredYTD(A))}</div><div class="s">this financial year</div></div>
-    <div class="kpi"><div class="l">${icon("refresh")}Recoverable</div><div class="v">${m(recoverableOpen(A))}</div><div class="s">in open cases</div></div>
-    <div class="kpi"><div class="l">${icon("cases")}Open cases</div><div class="v">${open.length}</div><div class="s">${open.filter((c) => c.severity === "critical").length} critical</div></div>
-    <div class="kpi"><div class="l">${icon("shield")}Screened</div><div class="v">${k.invoices}</div><div class="s">invoices, 12 months</div></div></div>
-  <div class="mt">${card(`Payment run · ${k.runDate ? fmtDate(k.runDate) : "—"}`, gateBar(t), { right: cutoff() ? `Cut-off ${fmtDate(cutoff())}, 17:00` : "" })}</div>
+    <div class="kpi hold" data-tip="Held or flagged per weekly run\nLast ${runs.length} runs"><div class="l">${icon("hold")}On hold</div><div class="v">${m(t.hold.a)}</div><div class="s">${t.hold.n} payments · ${k.runDate ? fmtDate(k.runDate) : ""}</div>${sparkline(runs.map((r) => r.flagged), { color: COL.hold })}</div>
+    <div class="kpi release" data-tip="Recovered, cumulative\nLast 12 months"><div class="l">${icon("check")}Recovered</div><div class="v">${m(rec)}</div><div class="s">this financial year</div>${sparkline(recoveredTrend(A), { color: COL.release })}</div>
+    <div class="kpi" data-tip="Recovered against still recoverable\n${m(rec)} recovered · ${m(recv)} open"><div class="l">${icon("refresh")}Recoverable</div><div class="v">${m(recv)}</div><div class="s">in open cases</div><div class="meter"><i style="width:${(share * 100).toFixed(1)}%;background:var(--release)"></i></div><div class="mcap">${Math.round(share * 100)}% of identified losses recovered</div></div>
+    <div class="kpi" data-tip="Open cases at each week end\nLast 12 weeks"><div class="l">${icon("cases")}Open cases</div><div class="v">${open.length}</div><div class="s">${open.filter((c) => c.severity === "critical").length} critical</div>${sparkline(openTrend(A), { color: COL.copper })}</div>
+    <div class="kpi" data-tip="Invoices screened per month\nLast 12 months"><div class="l">${icon("shield")}Screened</div><div class="v">${k.invoices}</div><div class="s">invoices, 12 months</div>${sparkline(screenTrend(A), { color: COL.blue })}</div></div>
+  <div class="grid g-main mt">
+    ${card(`Payment run · ${k.runDate ? fmtDate(k.runDate) : "—"}`, runDonut(t), { right: S.approved ? st("ok", "Approved") : cutoff() ? `Cut-off ${fmtDate(cutoff())}, 17:00` : "" })}
+    ${card("Open cases by severity", severityDonut(open), { right: `<a href="#/app/cases">All cases</a>` })}
+  </div>
   <div class="grid g-main mt">
     ${card("Open cases", `<div class="tblwrap"><table class="tbl"><thead><tr><th>Case</th><th>Severity</th><th>Subject · owner</th><th class="num">At stake</th><th>Status</th></tr></thead><tbody>${caseRows(open.slice(0, 8))}</tbody></table></div>`, { flush: true, right: `<a href="#/app/cases">View all</a>` })}
     ${card("Recent activity", `<ul class="tl compact">${allActivity().slice(0, 7).map((r) => actRow(r)).join("")}</ul>`)}
   </div>
   <div class="grid g-main mt">
     ${card("Payment runs · last 12 weeks", `<div class="chartbox">${runChart(A)}</div>`)}
-    <div class="grid" style="align-content:start">
-      ${card("Exceptions by control", `<div class="tblwrap"><table class="tbl"><thead><tr><th>Control</th><th class="num">This run</th><th class="num">12 mo</th></tr></thead><tbody>${ctl.filter((c) => c.exceptions).map((c) => `<tr><td><span class="mono small">${c.id}</span> ${esc(c.name)}</td><td class="num">${c.inRun || "—"}</td><td class="num">${c.exceptions}</td></tr>`).join("")}</tbody></table></div>`, { flush: true })}
-      ${card("Cases by data source", `<div class="hbars">${Object.entries(byDept).sort((a, b) => b[1] - a[1]).map(([d, n]) => `<div class="row"><span>${dept(d)}</span><div class="track"><i style="width:${(n / A.cases.length) * 100}%;background:var(--d-${DEPT[d] || "ia"})"></i></div><span class="right small">${n}</span></div>`).join("")}</div>`)}
-    </div>
-  </div>`;
+    ${card("Cases by data source", `<p class="small muted" style="margin-top:0">Most cases need records from more than one team.</p><div class="hbars">${Object.entries(byDept).sort((a, b) => b[1] - a[1]).map(([d, n]) => `<div class="row" data-tip="${esc(d)}\nUsed in ${n} of ${A.cases.length} cases"><span>${dept(d)}</span><div class="track"><i style="width:${(n / A.cases.length) * 100}%;background:var(--d-${DEPT[d] || "ia"})"></i></div><span class="right small">${n}</span></div>`).join("")}</div>`)}
+  </div>
+  <div class="mt">${card("Exceptions by control · last 12 months", controlHeat(A), { right: `<span class="heatkey">Fewer <i style="background:#fbe4e1"></i><i style="background:#f6c3bc"></i><i style="background:#e98d82"></i><i style="background:var(--hold)"></i> More</span>` })}</div>`;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Payment run
 // ---------------------------------------------------------------------------------------------
+const wiDecision = (i) => S.runDec[i.doc_id] || (i.risk >= S.wi.hold ? "hold" : i.risk >= S.wi.review ? "review" : "release");
+const jitter = (id) => ((parseInt(hashString(id), 36) % 1000) / 1000 - 0.5) * 3;
+function riskMap(A) {
+  const run = A.invoices.filter((i) => i.status === "Scheduled");
+  if (!run.length) return `<div class="empty">No payments in this run.</div>`;
+  const amts = run.map((i) => Math.max(i.amount, 1));
+  const lo = 10 ** Math.floor(Math.log10(Math.min(...amts))), hi = 10 ** Math.ceil(Math.log10(Math.max(...amts)));
+  const W = 760, L = 58, R = 16;
+  const pts = run.map((i) => {
+    const d = wiDecision(i), base = `${i.vendor_name}\n${i.invoice_no} · ${money(i.amount)} · score ${i.risk}`;
+    return { x: Math.min(100, Math.max(0, i.risk + jitter(i.doc_id))), y: Math.max(i.amount, 1), r: 6.5, color: DEC_COL[d], tip: `${base}\n${DEC_LABEL[d]}${S.runDec[i.doc_id] ? " (manual)" : ""}`,
+      attrs: `data-inv="${esc(i.doc_id)}" data-score="${i.risk}" data-tb="${esc(base)}"${S.runDec[i.doc_id] ? ` data-ovr="${S.runDec[i.doc_id]}"` : ""} tabindex="0" role="button" aria-label="${esc(i.vendor_name)}, invoice ${esc(i.invoice_no)}, ${money(i.amount)}, score ${i.risk}"` };
+  });
+  const { hold, review } = S.wi;
+  return scatter(pts, {
+    W, H: 290, L, R, cls: "riskmap", label: "Payments in this run by risk score and amount", data: ` data-x0="${L}" data-x1="${W - R}"`,
+    x: { min: 0, max: 100, ticks: [0, 20, 40, 60, 80, 100], title: "Risk score" },
+    y: { min: lo, max: hi, log: true, ticks: logTicks(lo, hi), fmt: m, title: "Amount (log scale)" },
+    under: (sx, sy, b) => `<rect class="zone zr" x="${sx(review).toFixed(1)}" y="${b.T}" width="${(sx(hold) - sx(review)).toFixed(1)}" height="${b.B - b.T}" fill="rgba(224,138,45,.09)"/><rect class="zone zh" x="${sx(hold).toFixed(1)}" y="${b.T}" width="${(b.R - sx(hold)).toFixed(1)}" height="${b.B - b.T}" fill="rgba(180,35,24,.07)"/>
+      <line class="thr tr" x1="${sx(review).toFixed(1)}" x2="${sx(review).toFixed(1)}" y1="${b.T}" y2="${b.B}" stroke="${COL.review}"/><line class="thr th" x1="${sx(hold).toFixed(1)}" x2="${sx(hold).toFixed(1)}" y1="${b.T}" y2="${b.B}" stroke="${COL.hold}"/>
+      <text class="thrl tlr" x="${(sx(review) + 5).toFixed(1)}" y="${b.T + 11}" fill="#b54708">Review ${review}</text><text class="thrl tlh" x="${(sx(hold) + 5).toFixed(1)}" y="${b.T + 25}" fill="${COL.hold}">Hold ${hold}</text>`,
+  });
+}
+function wiSummary(A) {
+  const c = { hold: { n: 0, a: 0 }, review: { n: 0, a: 0 }, release: { n: 0, a: 0 } };
+  for (const i of A.invoices.filter((x) => x.status === "Scheduled")) { const d = wiDecision(i); c[d].n++; c[d].a += i.amount; }
+  const dh = c.hold.a - runTotals(A).hold.a, same = S.wi.hold === S.settings.blockAt && S.wi.review === S.settings.reviewAt;
+  return `<span>Hold <b>${c.hold.n}</b> · ${m(c.hold.a)}</span><span>Review <b>${c.review.n}</b> · ${m(c.review.a)}</span><span>Release <b>${c.release.n}</b> · ${m(c.release.a)}</span>
+    ${same ? `<span class="faint">Current thresholds</span>` : `<span class="delta ${dh > 0 ? "up" : dh < 0 ? "down" : ""}">${dh ? `${dh > 0 ? "+" : "−"}${m(Math.abs(dh))} held compared with now` : "Same amount held as now"}</span>`}
+    <span class="act"><button class="btn sm ghost" data-action="wi-reset"${same ? " disabled" : ""}>Reset</button><button class="btn sm primary" data-action="wi-apply"${same ? " disabled" : ""}>Apply thresholds</button></span>`;
+}
+function updateWhatIf() {
+  const svg = $(".riskmap"); if (!svg) return;
+  const { hold, review } = S.wi, x0 = +svg.dataset.x0, x1 = +svg.dataset.x1, sx = (v) => x0 + (v / 100) * (x1 - x0);
+  const set = (sel, attrs) => { const el = svg.querySelector(sel); if (el) for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, typeof v === "number" ? v.toFixed(1) : v); };
+  set(".zr", { x: sx(review), width: sx(hold) - sx(review) }); set(".zh", { x: sx(hold), width: x1 - sx(hold) });
+  set(".tr", { x1: sx(review), x2: sx(review) }); set(".th", { x1: sx(hold), x2: sx(hold) });
+  set(".tlr", { x: sx(review) + 5 }); set(".tlh", { x: sx(hold) + 5 });
+  svg.querySelector(".tlr").textContent = `Review ${review}`; svg.querySelector(".tlh").textContent = `Hold ${hold}`;
+  for (const p of svg.querySelectorAll(".pt")) {
+    const s = +p.dataset.score, d = p.dataset.ovr || (s >= hold ? "hold" : s >= review ? "review" : "release");
+    p.setAttribute("fill", DEC_COL[d]); p.dataset.tip = `${p.dataset.tb}\n${DEC_LABEL[d]}${p.dataset.ovr ? " (manual)" : ""}`;
+  }
+  $("#wi-hold-v").textContent = hold; $("#wi-review-v").textContent = review;
+  $("#wi-sum").innerHTML = wiSummary(S.A);
+}
+
 function vRun(A) {
   const t = runTotals(A);
+  if (!S.wi) S.wi = { hold: S.settings.blockAt, review: S.settings.reviewAt };
+  const locked = !!S.approved, ap = S.approved;
   let rows = sortRows("run", A.invoices.filter((i) => i.status === "Scheduled"), { risk: (i) => i.risk, vendor: (i) => i.vendor_name, invoice: (i) => +i.invoice_date || 0, amount: (i) => i.amount, decision: (i) => ["hold", "review", "release"].indexOf(decisionOf(i)) });
   if (S.runFilter !== "all") rows = rows.filter((i) => decisionOf(i) === S.runFilter);
   const f = (id, label, n) => `<button class="${S.runFilter === id ? "on" : ""}" data-action="runfilter" data-f="${id}">${label} (${n})</button>`;
   return ph(`Payment run · ${A.kpis.runDate ? fmtDate(A.kpis.runDate) : "—"}`, `${t.count} payments · ${money(t.total)} · cut-off ${cutoff() ? `${fmtDate(cutoff())}, 17:00` : "—"}`,
-    `<button class="btn" data-action="csv-hold">${icon("download", 15)}Hold list</button><button class="btn" data-action="csv-register">${icon("download", 15)}Risk register</button><button class="btn primary" data-action="pdf">${icon("file", 15)}Report</button>`)
+    `<button class="btn" data-action="csv-hold">${icon("download", 15)}Hold list</button><button class="btn" data-action="csv-register">${icon("download", 15)}Risk register</button><button class="btn" data-action="pdf">${icon("file", 15)}Report</button>${locked ? "" : `<button class="btn primary" data-action="approve-run">${icon("check", 15)}Approve run</button>`}`)
+  + (ap ? `<div class="banner" role="status">${icon("check", 18)}<span>Run approved by <b>${esc(userName(ap.by))}</b> on ${fmtDateTime(new Date(ap.at))}: ${ap.release.n} payments released (${m(ap.release.a)}), ${ap.hold.n} held (${m(ap.hold.a)}).</span><button class="btn sm" data-action="unapprove">Reopen run</button></div><div class="mt"></div>` : "")
   + `<div class="card"><div class="bd">${gateBar(t)}</div></div>
+  <div class="mt">${card("Risk map", `<div class="chartbox">${riskMap(A)}</div>
+    <div class="legend"><span><i style="background:${COL.hold};border-radius:50%"></i>Hold</span><span><i style="background:${COL.review};border-radius:50%"></i>Review</span><span><i style="background:${COL.release};border-radius:50%"></i>Release</span><span>Select a dot to open the invoice</span></div>
+    <div class="wi mt"><label><span class="lh">Hold at score <b id="wi-hold-v">${S.wi.hold}</b></span><input type="range" class="hold" min="2" max="100" step="1" value="${S.wi.hold}" data-wi="hold"${locked ? " disabled" : ""}></label>
+      <label><span class="lh">Review at score <b id="wi-review-v">${S.wi.review}</b></span><input type="range" class="review" min="1" max="99" step="1" value="${S.wi.review}" data-wi="review"${locked ? " disabled" : ""}></label></div>
+    <div class="wi-sum" id="wi-sum" aria-live="polite">${wiSummary(A)}</div>`, { right: "Drag the thresholds to see what would be held" })}</div>
   <div class="toolbar mt"><div class="seg">${f("all", "All", t.count)}${f("hold", "Hold", t.hold.n)}${f("review", "Review", t.review.n)}${f("release", "Release", t.release.n)}</div>
-    ${Object.keys(S.runDec).length ? `<button class="btn sm ghost" data-action="run-reset">Clear overrides (${Object.keys(S.runDec).length})</button>` : ""}</div>
+    ${Object.keys(S.runDec).length && !locked ? `<button class="btn sm ghost" data-action="run-reset">Clear overrides (${Object.keys(S.runDec).length})</button>` : ""}</div>
   <section class="card"><div class="tblwrap"><table class="tbl"><thead><tr>${th("run", "risk", "Score")}${th("run", "vendor", "Supplier")}${th("run", "invoice", "Invoice")}${th("run", "amount", "Amount", "num")}<th>Main exception</th>${th("run", "decision", "Decision")}</tr></thead><tbody>
   ${rows.map((i) => {
     const d = decisionOf(i), top = [...i.signals].sort(bySig)[0], ctl = top && controlOf(top.code);
     return `<tr class="click" data-inv="${esc(i.doc_id)}"><td>${scoreChip(i)}</td><td><b>${esc(i.vendor_name)}</b><div class="sub">${esc(i.vendor_id)}${i.caseId ? ` · ${i.caseId}` : ""}</div></td>
       <td class="nowrap"><span class="mono">${esc(i.invoice_no)}</span><div class="sub">${fmtDate(i.invoice_date)}</div></td><td class="num">${money(i.amount)}</td>
       <td class="why">${top ? `${esc(SIGNALS[top.code]?.label)}${ctl ? ` <span class="tag mono">${ctl.id}</span>` : ""}${i.signals.length > 1 ? `<div class="sub">+${i.signals.length - 1} more</div>` : ""}` : `<span class="faint">—</span>`}</td>
-      <td><div class="seg">${["hold", "review", "release"].map((x) => `<button class="${d === x ? `on ${x}` : ""}" data-action="rundec" data-id="${esc(i.doc_id)}" data-d="${x}" aria-pressed="${d === x}">${DEC_LABEL[x]}</button>`).join("")}</div>${S.runDec[i.doc_id] ? `<div class="sub">overridden</div>` : ""}</td></tr>`;
+      <td><div class="seg">${["hold", "review", "release"].map((x) => `<button class="${d === x ? `on ${x}` : ""}" data-action="rundec" data-id="${esc(i.doc_id)}" data-d="${x}" aria-pressed="${d === x}"${locked ? " disabled" : ""}>${DEC_LABEL[x]}</button>`).join("")}</div>${S.runDec[i.doc_id] ? `<div class="sub">overridden</div>` : ""}</td></tr>`;
   }).join("") || `<tr><td colspan="6" class="empty">No payments.</td></tr>`}
   </tbody></table></div></section>`;
 }
+
+// how the noisy-OR score builds up, strongest exception first
+function scoreSteps(signals) {
+  const best = {};
+  for (const s of signals) { const w = sigW(s); if (w > 0 && (!best[s.code] || w > best[s.code])) best[s.code] = w; }
+  const ws = Object.entries(best).sort((a, b) => b[1] - a[1]);
+  const final = Math.round((1 - ws.reduce((p, [, w]) => p * (1 - w), 1)) * 100);
+  let acc = 0;
+  const step = (label, w, n = 1) => {
+    const from = acc; acc = 1 - (1 - acc) * (1 - w);
+    return { label, from: from * 100, to: acc * 100, tip: `${label}\n${n > 1 ? `${n} exceptions, combined weight` : "Weight"} ${Math.round(w * 100)}: closes ${Math.round(w * 100)}% of the remaining gap\nScore ${Math.round(from * 100)} → ${Math.round(acc * 100)}` };
+  };
+  // show exceptions until the score stops moving (at most five), then group the rest
+  const out = [];
+  let k = 0;
+  for (; k < ws.length && out.length < 5; k++) { out.push(step(SIGNALS[ws[k][0]]?.label || ws[k][0], ws[k][1])); if (Math.round(acc * 100) >= final) { k++; break; } }
+  const rest = ws.slice(k);
+  if (rest.length) {
+    const s = step("", 1 - rest.reduce((p, [, w]) => p * (1 - w), 1), rest.length);
+    s.label = `${rest.length} more exception${rest.length > 1 ? "s" : ""}${Math.round(s.to) === Math.round(s.from) ? `, score already ${Math.round(s.from)}` : ""}`;
+    s.tip = `${s.label}\n${rest.map(([code]) => SIGNALS[code]?.label || code).join("\n")}`;
+    out.push(s);
+  }
+  return out;
+}
+const scorePanel = (risk, tier, signals) => `<div class="scorepanel">${gauge(risk, { review: S.settings.reviewAt, block: S.settings.blockAt, label: "Risk score" })}
+  <div><h3 style="margin:0 0 10px">How the score adds up</h3>${signals.length ? buildUp(scoreSteps(signals), { review: S.settings.reviewAt, block: S.settings.blockAt, total: risk, tier }) : `<p class="small muted" style="margin:0">No exceptions, so this payment scores 0 and is released.</p>`}</div></div>`;
 
 function invoiceDrawer(i) {
   const A = S.A, v = A.vendors.find((x) => x.vendor_id === i.vendor_id) || {};
@@ -392,6 +548,7 @@ function invoiceDrawer(i) {
     <dt>Purchase order</dt><dd>${esc(i.po_number || "None")}</dd><dt>Description</dt><dd>${esc(i.description)}</dd><dt>Status</dt><dd>${esc(i.status)}${i.payment_date ? ` · ${fmtDate(i.payment_date)}` : ""}</dd><dt>Bank account</dt><dd class="mono">${esc(i.payment_account || "—")}</dd>
     <dt>Supplier</dt><dd><a href="#" data-action="vendor" data-id="${esc(v.vendor_id)}">${esc(v.vendor_name)} (${esc(v.vendor_id)})</a></dd>
     ${rcpt.map((r) => `<dt>Goods receipt</dt><dd>${esc(r.grn_no)} · billed ${esc(r.declared_grade)}, assayed ${esc(r.assay_grade)} · ${Math.round(r.invoiced_kg).toLocaleString("en-IN")} kg billed, ${Math.round(r.weighbridge_kg).toLocaleString("en-IN")} kg weighed</dd>`).join("")}</dl>
+    <div class="mt">${scorePanel(i.risk, i.tier, i.signals)}</div>
     <h3>Exceptions</h3>
     <div class="card"><div class="bd flush">${sigs.map(sigRow).join("") || `<div class="bd muted">No exceptions.</div>`}</div></div>
     ${i.caseId ? `<p class="mt"><a class="btn primary" href="#/app/cases/${i.caseId}">Open case ${i.caseId}</a></p>` : ""}`;
@@ -404,14 +561,31 @@ function invoiceDrawer(i) {
 const caseItem = (c, on) => `<a class="citem sev-${c.severity} ${on ? "on" : ""}" href="#/app/cases/${c.id}"><div class="top"><span class="mono">${c.id}</span>${statusChip(statusOf(c))}<span style="margin-left:auto">${m(atStake(c) || recoveredOf(c))}</span></div>
   <div class="t">${esc(c.title)}</div><div class="m"><span>${esc(ownerOf(c))}</span><span>${fmtDate(openedOf(c))}</span></div></a>`;
 
+const CASE_FILTERS = { open: (c) => !isClosed(c), closed: (c) => isClosed(c), critical: (c) => c.severity === "critical", all: () => true };
+const STAGES = [
+  ["new", "Open", (s) => s === "Open", COL.slate],
+  ["investigating", "Investigating", (s) => s === "Under investigation" || s === "Confirmed fraud", COL.blue],
+  ["held", "Payment held", (s) => s === "Payment held", COL.hold],
+  ["recovery", "Recovery and follow-up", (s) => ["Contained", "Recovery in progress", "Awaiting supplier"].includes(s), COL.review],
+  ["closed", "Closed", (s) => /^Closed/.test(s), COL.release],
+];
+const stageOf = (c) => { const s = statusOf(c); return (STAGES.find(([, , f]) => f(s)) || STAGES[0])[0]; };
+const caseList = (A) => A.cases.filter(S.caseStage ? (c) => stageOf(c) === S.caseStage : CASE_FILTERS[S.caseFilter] || CASE_FILTERS.all);
+function pipeline(A) {
+  return `<div class="pipe" role="group" aria-label="Cases by stage">${STAGES.map(([id, label, , col]) => {
+    const xs = A.cases.filter((c) => stageOf(c) === id), amt = sum(xs.map((c) => (id === "closed" ? recoveredOf(c) || atStake(c) : atStake(c))));
+    return `<button data-action="stage" data-s="${id}" class="${S.caseStage === id ? "on" : ""}" aria-pressed="${S.caseStage === id}" style="--c:${col}" data-tip="${esc(label)}\n${esc(xs.map((c) => c.id).join(", ") || "No cases")}"><span class="pl">${label}</span><span class="pn">${xs.length}</span><span class="pa">${xs.length ? `${m(amt)} ${id === "closed" ? "resolved" : "at stake"}` : "—"}</span><i class="pbar" style="width:${A.cases.length ? (xs.length / A.cases.length) * 100 : 0}%"></i></button>`;
+  }).join("")}</div>`;
+}
+
 function vCases(A) {
-  const flt = { open: (c) => !isClosed(c), closed: (c) => isClosed(c), critical: (c) => c.severity === "critical", all: () => true }[S.caseFilter] || (() => true);
-  const list = A.cases.filter(flt);
+  const list = caseList(A);
   const c = A.cases.find((x) => x.id === S.arg) || list[0];
-  const n = (k) => A.cases.filter({ open: (x) => !isClosed(x), closed: isClosed, critical: (x) => x.severity === "critical", all: () => true }[k]).length;
-  const f = (id, label) => `<button class="${S.caseFilter === id ? "on" : ""}" data-action="casefilter" data-f="${id}">${label} (${n(id)})</button>`;
+  const n = (k) => A.cases.filter(CASE_FILTERS[k]).length;
+  const f = (id, label) => `<button class="${!S.caseStage && S.caseFilter === id ? "on" : ""}" data-action="casefilter" data-f="${id}">${label} (${n(id)})</button>`;
   return ph("Cases", "", `<button class="btn" data-action="pdf">${icon("download", 15)}Report</button>`)
-  + `<div class="toolbar"><div class="seg">${f("open", "Open")}${f("closed", "Closed")}${f("critical", "Critical")}${f("all", "All")}</div></div>
+  + pipeline(A)
+  + `<div class="toolbar"><div class="seg">${f("open", "Open")}${f("closed", "Closed")}${f("critical", "Critical")}${f("all", "All")}</div>${S.caseStage ? `<span class="small muted">Showing stage: <b>${esc(STAGES.find((s) => s[0] === S.caseStage)[1])}</b></span><button class="btn sm ghost" data-action="stage" data-s="${S.caseStage}">Clear</button>` : ""}</div>
   <div class="split"><div class="clist">${list.map((x) => caseItem(x, c && x.id === c.id)).join("") || `<div class="empty">No cases.</div>`}</div>
     <div>${c ? caseDetail(c, A) : `<div class="card empty">Select a case.</div>`}</div></div>`;
 }
@@ -447,6 +621,34 @@ function caseDetail(c, A) {
 // ---------------------------------------------------------------------------------------------
 // Feedstock
 // ---------------------------------------------------------------------------------------------
+function feedScatter(rows, tol, vname) {
+  const maxKg = niceMax(Math.max(...rows.map((x) => x.r.invoiced_kg)));
+  const vs = rows.map((x) => x.varPct), lo = Math.min(-4, Math.floor(Math.min(...vs)) - 1), hi = Math.max(2, Math.ceil(Math.max(...vs)) + 1);
+  const stepY = hi - lo > 12 ? 4 : 2, yt = [];
+  for (let v = Math.ceil(lo / stepY) * stepY; v <= hi; v += stepY) yt.push(v);
+  const colOf = (x) => (x.grade ? COL.hold : x.varPct < -tol ? COL.review : COL.blue);
+  const pts = [...rows].sort((a, b) => Number(a.grade || a.varPct < -tol) - Number(b.grade || b.varPct < -tol)).map((x) => ({
+    x: x.r.invoiced_kg, y: x.varPct, r: x.grade ? 7 : 5.5, color: colOf(x), cls: S.feedSup && S.feedSup !== x.r.vendor_id ? "dim" : "",
+    tip: `${vname(x.r.vendor_id)} · ${x.r.grn_no}\nBilled ${kg(x.r.invoiced_kg)}, weighed ${kg(x.r.weighbridge_kg)} (${x.varPct > 0 ? "+" : ""}${x.varPct.toFixed(1)}%)\nBilled ${x.r.declared_grade}, assayed ${x.r.assay_grade}${x.i?.overbill ? `\nOver-billed ${money(x.i.overbill)}` : ""}`,
+    attrs: `data-sup="${esc(x.r.vendor_id)}"${x.i ? ` data-inv="${esc(x.i.doc_id)}" tabindex="0" role="button" aria-label="${esc(x.r.grn_no)}, ${esc(vname(x.r.vendor_id))}, variance ${x.varPct.toFixed(1)} percent"` : ""}`,
+  }));
+  return scatter(pts, {
+    W: 640, H: 280, cls: "feedmap", label: "Weighbridge variance against billed weight for each lot",
+    x: { min: 0, max: maxKg, ticks: [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxKg), fmt: (v) => `${(v / 1000).toFixed(v % 1000 ? 1 : 0)} t`, title: "Billed weight" },
+    y: { min: lo, max: hi, ticks: yt, fmt: (v) => `${v > 0 ? "+" : ""}${v}%`, title: "Weighed vs billed" },
+    under: (sx, sy, b) => `<rect class="band" x="${b.L}" y="${sy(tol).toFixed(1)}" width="${b.R - b.L}" height="${(sy(-tol) - sy(tol)).toFixed(1)}"/><line x1="${b.L}" x2="${b.R}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}" stroke="#2f9e6e" stroke-width="1"/>`,
+  });
+}
+function feedFlows(rows) {
+  const by = {};
+  for (const x of rows) {
+    const k = `${x.r.declared_grade}|${x.r.assay_grade}`;
+    by[k] ||= { from: x.r.declared_grade, to: x.r.assay_grade, value: 0, lots: 0, bad: !!x.grade };
+    by[k].value += x.r.invoiced_kg; by[k].lots++;
+  }
+  const links = Object.values(by).map((l) => ({ ...l, tip: `Billed ${l.from}, assayed ${l.to}\n${l.lots} lot${l.lots > 1 ? "s" : ""} · ${kg(l.value)}${l.bad ? "\nPriced at the assayed grade" : ""}` }));
+  return flows(links, { label: "Billed battery chemistry against lab assay, by billed weight", fmt: (v) => `${(v / 1000).toFixed(1)} t` });
+}
 function vFeedstock(A) {
   const R = A.receipts || [];
   if (!R.length) return ph("Feedstock", "") + `<div class="card empty">No goods receipts loaded.</div>`;
@@ -461,7 +663,6 @@ function vFeedstock(A) {
     const b = sum(xs.map((x) => x.r.invoiced_kg)), w = sum(xs.map((x) => x.r.weighbridge_kg));
     return { vid, name: vname(vid), lots: xs.length, b, w, v: b ? ((w - b) / b) * 100 : 0, g: xs.filter((x) => x.grade).length, o: sum([...new Set(xs.map((x) => x.i).filter(Boolean))].map((i) => i.overbill || 0)) };
   }).sort((a, b) => b.o - a.o);
-  const kg = (n) => `${Math.round(n).toLocaleString("en-IN")} kg`;
   const tol = S.settings.weightTolerancePct;
   return ph("Feedstock reconciliation", "Supplier invoices against weighbridge weight and lab assay")
   + `<div class="grid g5"><div class="kpi"><div class="l">${icon("feedstock")}Lots</div><div class="v">${R.length}</div><div class="s">${bySup.length} suppliers</div></div>
@@ -469,6 +670,12 @@ function vFeedstock(A) {
     <div class="kpi"><div class="l">Weighed</div><div class="v">${(weighed / 1000).toFixed(1)} t</div><div class="s">${(((weighed - billed) / billed) * 100).toFixed(2)}% vs billed</div></div>
     <div class="kpi review"><div class="l">Variances</div><div class="v">${exc.length}</div><div class="s">${rows.filter((x) => x.grade).length} chemistry · ${rows.filter((x) => x.varPct < -tol).length} weight</div></div>
     <div class="kpi hold"><div class="l">Over-billed</div><div class="v">${m(over)}</div><div class="s">at assayed grade</div></div></div>
+  <div class="grid g-main mt">
+    ${card("Weighbridge variance by lot", `<div class="chips" role="group" aria-label="Highlight a supplier"><button class="chip ${S.feedSup ? "" : "on"}" data-action="feed-sup" data-v="" aria-pressed="${!S.feedSup}">All suppliers</button>${bySup.map((s) => `<button class="chip ${S.feedSup === s.vid ? "on" : ""}" data-action="feed-sup" data-v="${esc(s.vid)}" aria-pressed="${S.feedSup === s.vid}">${esc(s.name)}</button>`).join("")}</div>
+      <div class="chartbox mt">${feedScatter(rows, tol, vname)}</div>
+      <div class="legend"><span><i style="background:${COL.blue};border-radius:50%"></i>Within tolerance</span><span><i style="background:${COL.review};border-radius:50%"></i>Weight short</span><span><i style="background:${COL.hold};border-radius:50%"></i>Chemistry mismatch</span><span><i style="background:rgba(47,158,110,.25)"></i>±${tol}% tolerance</span></div>`)}
+    ${card("Billed chemistry against lab assay", `<div class="chartbox">${feedFlows(rows)}</div><p class="small muted" style="margin:6px 0 0">Ribbon width is billed weight. Red ribbons are lots billed as a richer chemistry than the lab found.</p>`)}
+  </div>
   <div class="mt">${card("By supplier", `<div class="tblwrap"><table class="tbl"><thead><tr><th>Supplier</th><th class="num">Lots</th><th class="num">Billed</th><th class="num">Weighed</th><th class="num">Variance</th><th class="num">Chemistry</th><th class="num">Over-billed</th><th>Status</th></tr></thead><tbody>
     ${bySup.map((s) => `<tr class="click" data-vendor="${esc(s.vid)}"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.vid)}</div></td><td class="num">${s.lots}</td><td class="num">${kg(s.b)}</td><td class="num">${kg(s.w)}</td><td class="num" style="color:${s.v < -tol ? "var(--hold)" : "inherit"}">${s.v.toFixed(2)}%</td><td class="num">${s.g ? `${s.g} mismatch${s.g > 1 ? "es" : ""}` : "—"}</td><td class="num">${s.o ? money(s.o) : "—"}</td><td>${s.o ? st("hold", "Exceptions") : st("ok", "In tolerance")}</td></tr>`).join("")}</tbody></table></div>`, { flush: true, right: `Tolerance ${tol}%` })}</div>
   <div class="mt">${card("Lots with variances", `<div class="tblwrap"><table class="tbl"><thead><tr><th>GRN</th><th>Supplier</th><th>Received</th><th>Billed</th><th>Assay</th><th class="num">Billed kg</th><th class="num">Weighed kg</th><th class="num">Var.</th><th class="num">Over-billed</th><th>Payment</th></tr></thead><tbody>
@@ -486,7 +693,7 @@ function vGraph(A) {
   S.lastGraph = g;
   const f = (id, label) => `<button class="${S.graphScope === id ? "on" : ""}" data-action="graphscope" data-f="${id}">${label}</button>`;
   return ph("Entity links", "", `<div class="seg">${f("suspicious", "Flagged")}${f("all", "All shared identifiers")}</div>`)
-  + `<div class="grid g-main"><section class="card"><div class="graphwrap" style="border-radius:var(--r) var(--r) 0 0">${renderGraph(g)}</div>
+  + `<div class="grid g-main"><section class="card"><div class="hd"><h3>Link map</h3><div class="r">Drag nodes to rearrange · hover to trace links<button class="btn sm ghost" data-action="graph-reset">${icon("refresh", 14)}Reset layout</button></div></div><div class="graphwrap" style="border-radius:0">${renderGraph(g)}</div>
     <div class="glegend"><span><i style="background:#b42318"></i>Supplier on hold</span><span><i style="background:#e08a2d"></i>For review</span><span><i style="background:#2f9e6e"></i>Clear</span><span><i style="background:#6d28d9;border-radius:50%"></i>Employee</span><span><i style="background:#fff;border:1.5px solid #94a3b8;transform:rotate(45deg)"></i>Shared identifier</span><span><i style="background:#e08a2d;height:3px"></i>Email</span></div></section>
     ${card("Details", graphDetail(A), { id: "graph-detail" })}</div>`;
 }
@@ -518,6 +725,16 @@ function domainDiff(a, b) {
   return `<div class="domaincmp"><span class="k">Sender</span>${mk(a)}<br><span class="k">On file</span>${mk(b)}</div>`;
 }
 const mailTier = (t) => (t === "block" ? ["hold", "Malicious"] : t === "review" ? ["review", "Suspicious"] : ["ok", "Clean"]);
+const FLAG_LABEL = { lookalike: "Look-alike sender domain", reply_to: "Reply-To goes elsewhere", exec_impersonation: "Impersonates an executive", freemail: "Sent from free webmail" };
+function mailSummary(A) {
+  const tiers = [["block", "Malicious", COL.hold], ["review", "Suspicious", COL.review], ["clear", "Clean", COL.release]];
+  const n = (t) => A.emails.filter((e) => e.tier === t).length;
+  const ring = donut(tiers.map(([t, l, c]) => ({ value: n(t), color: c, tip: `${l}\n${n(t)} of ${A.emails.length} emails` })), { size: 132, width: 18, center: String(A.emails.length), sub: "emails", label: `Mailbox: ${tiers.map(([t, l]) => `${l} ${n(t)}`).join(", ")}` });
+  const cues = {};
+  for (const e of A.emails) { for (const c of e.cues) cues[c.label] = (cues[c.label] || 0) + 1; for (const f of e.flags) if (FLAG_LABEL[f.k]) cues[FLAG_LABEL[f.k]] = (cues[FLAG_LABEL[f.k]] || 0) + 1; }
+  const top = Object.entries(cues).sort((a, b) => b[1] - a[1]).slice(0, 6), max = Math.max(1, ...top.map((x) => x[1]));
+  return `<div class="dwrap" style="grid-template-columns:132px minmax(0,1fr)">${ring}<div><div class="small muted" style="margin-bottom:8px">Warning signs found</div><div class="hbars">${top.map(([l, v]) => `<div class="row" style="grid-template-columns:minmax(0,1fr) 1fr 28px" data-tip="${esc(l)}\nFound in ${v} email${v > 1 ? "s" : ""}"><span class="small">${esc(l)}</span><div class="track"><i style="width:${(v / max) * 100}%;background:${COL.hold}"></i></div><span class="right small">${v}</span></div>`).join("") || `<p class="small muted">None found.</p>`}</div></div></div>`;
+}
 function vInbox(A) {
   const list = [...A.emails].sort((a, b) => b.score - a.score || b.received_at - a.received_at);
   const x = A.emails.find((e) => e.email_id === S.arg) || list[0];
@@ -527,7 +744,8 @@ function vInbox(A) {
   const linkedCase = A.cases.find((c) => c.emailIds.includes(x.email_id));
   const [tc, tl] = mailTier(x.tier);
   return ph("Mailbox screening", `${A.emails.length} emails · ${A.kpis.emailsFlagged} flagged`)
-  + `<div class="split"><div class="clist">${list.map((e) => { const [c, l] = mailTier(e.tier); return `<button class="citem ${e.tier === "block" ? "sev-critical" : e.tier === "review" ? "sev-high" : ""} ${e === x ? "on" : ""}" data-action="email" data-id="${esc(e.email_id)}"><div class="top">${st(c, l)}<span style="margin-left:auto">${fmtDate(e.received_at)}</span></div><div class="t">${esc(e.subject)}</div><div class="m"><span class="mono">${esc(e.from)}</span></div></button>`; }).join("")}</div>
+  + `<div class="card" style="margin-bottom:14px"><div class="bd">${mailSummary(A)}</div></div>
+  <div class="split"><div class="clist">${list.map((e) => { const [c, l] = mailTier(e.tier); return `<button class="citem ${e.tier === "block" ? "sev-critical" : e.tier === "review" ? "sev-high" : ""} ${e === x ? "on" : ""}" data-action="email" data-id="${esc(e.email_id)}"><div class="top">${st(c, l)}<span style="margin-left:auto">${fmtDate(e.received_at)}</span></div><div class="t">${esc(e.subject)}</div><div class="m"><span class="mono">${esc(e.from)}</span></div></button>`; }).join("")}</div>
   <div><section class="card"><div class="bd"><div class="chead"><div class="scorebox ${x.tier}"><b>${Math.round(x.score * 100)}</b><span>risk</span></div><div style="flex:1"><div>${st(tc, tl)}</div><h2>${esc(x.subject)}</h2></div>${linkedCase ? `<a class="btn sm primary" href="#/app/cases/${linkedCase.id}">Case ${linkedCase.id}</a>` : ""}</div>
     <dl class="mhead mt"><dt>From</dt><dd>${esc(x.from_name)} &lt;${esc(x.from)}&gt;</dd>${x.reply_to ? `<dt>Reply-To</dt><dd>${esc(x.reply_to)}</dd>` : ""}<dt>To</dt><dd>${esc(x.to)}</dd><dt>Received</dt><dd>${fmtDateTime(x.received_at)}</dd>${x.attachments ? `<dt>Attachments</dt><dd>${esc(x.attachments)}</dd>` : ""}</dl>
     ${look && realDomain ? domainDiff(x.domain, realDomain) : ""}
@@ -548,10 +766,29 @@ function vVendors(A) {
   const q = S.vq.toLowerCase();
   const list = sortRows("vendors", A.vendors.filter((v) => !v.synthetic && (!q || `${v.vendor_name} ${v.vendor_id} ${v.gstin || ""}`.toLowerCase().includes(q))), { risk: (v) => v.risk, vendor: (v) => v.vendor_name, spend: (v) => v.spend, count: (v) => v.invoiceCount, run: (v) => v.scheduled });
   return ph("Vendors", `${list.length} suppliers`)
-  + `<div class="toolbar"><div class="search">${icon("search")}<input class="field" type="search" placeholder="Search supplier, ID or GSTIN" value="${esc(S.vq)}" data-input="vq" aria-label="Search suppliers"></div></div>
+  + `<div class="card" style="margin-bottom:14px"><div class="hd"><h3>Spend and risk</h3><div class="r">Bubble size is the number of invoices</div></div><div class="bd"><div class="chartbox">${vendorMap(list)}</div>
+    <div class="legend"><span><i style="background:${COL.hold};border-radius:50%"></i>Hold</span><span><i style="background:${COL.review};border-radius:50%"></i>Review</span><span><i style="background:${COL.release};border-radius:50%"></i>Clear</span><span>Select a bubble to open the supplier</span></div></div></div>
+  <div class="toolbar"><div class="search">${icon("search")}<input class="field" type="search" placeholder="Search supplier, ID or GSTIN" value="${esc(S.vq)}" data-input="vq" aria-label="Search suppliers"></div></div>
   <section class="card"><div class="tblwrap"><table class="tbl"><thead><tr>${th("vendors", "risk", "Score")}${th("vendors", "vendor", "Supplier")}${th("vendors", "spend", "Billed, 12 mo", "num")}${th("vendors", "count", "Invoices", "num")}${th("vendors", "run", "In run", "num")}<th>Alerts</th></tr></thead><tbody>
   ${list.map((v) => `<tr class="click" data-vendor="${esc(v.vendor_id)}"><td>${scoreChip(v)}</td><td><b>${esc(v.vendor_name)}</b><div class="sub">${esc(v.vendor_id)} · since ${fmtDate(v.created_on)}</div></td><td class="num">${m(v.spend)}</td><td class="num">${v.invoiceCount}</td><td class="num">${v.scheduled ? m(v.scheduled) : "—"}</td>
     <td>${v.signals.slice(0, 2).map((s) => `<span class="tag">${esc(SIGNALS[s.code]?.label)}</span>`).join("") || `<span class="faint small">—</span>`}${v.signals.length > 2 ? `<span class="sub"> +${v.signals.length - 2}</span>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+function vendorMap(list) {
+  const xs = list.filter((v) => v.spend > 0);
+  if (xs.length < 2) return `<p class="small muted">Not enough suppliers to plot.</p>`;
+  const lo = 10 ** Math.floor(Math.log10(Math.min(...xs.map((v) => v.spend)))), hi = 10 ** Math.ceil(Math.log10(Math.max(...xs.map((v) => v.spend))));
+  const maxN = Math.max(...xs.map((v) => v.invoiceCount), 1);
+  const pts = [...xs].sort((a, b) => b.invoiceCount - a.invoiceCount).map((v) => ({
+    x: v.spend, y: v.risk, r: 4.5 + Math.sqrt(v.invoiceCount / maxN) * 12, color: TIER_COL[v.tier],
+    tip: `${v.vendor_name}\n${m(v.spend)} billed · ${v.invoiceCount} invoices\nScore ${v.risk}${v.signals.length ? ` · ${v.signals.length} alert${v.signals.length > 1 ? "s" : ""}` : ""}`,
+    attrs: `data-vendor="${esc(v.vendor_id)}" tabindex="0" role="button" aria-label="${esc(v.vendor_name)}, score ${v.risk}, ${m(v.spend)} billed"`,
+  }));
+  return scatter(pts, {
+    W: 900, H: 280, cls: "vmap", label: "Suppliers by amount billed and risk score",
+    x: { min: lo, max: hi, log: true, ticks: logTicks(lo, hi), fmt: m, title: "Billed, 12 months (log scale)" },
+    y: { min: 0, max: 100, ticks: [0, 25, 50, 75, 100], title: "Risk score" },
+    under: (sx, sy, b) => `<line class="thr" x1="${b.L}" x2="${b.R}" y1="${sy(S.settings.blockAt).toFixed(1)}" y2="${sy(S.settings.blockAt).toFixed(1)}" stroke="${COL.hold}"/><text class="thrl" x="${b.R - 4}" y="${(sy(S.settings.blockAt) - 5).toFixed(1)}" text-anchor="end" fill="${COL.hold}">Hold ${S.settings.blockAt}</text><line class="thr" x1="${b.L}" x2="${b.R}" y1="${sy(S.settings.reviewAt).toFixed(1)}" y2="${sy(S.settings.reviewAt).toFixed(1)}" stroke="${COL.review}"/><text class="thrl" x="${b.R - 4}" y="${(sy(S.settings.reviewAt) - 5).toFixed(1)}" text-anchor="end" fill="#b54708">Review ${S.settings.reviewAt}</text>`,
+  });
 }
 function timelineChart(v, A) {
   const invs = A.invoices.filter((i) => i.vendor_id === v.vendor_id && i.invoice_date).sort((a, b) => a.invoice_date - b.invoice_date);
@@ -565,7 +802,7 @@ function timelineChart(v, A) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Invoice amounts over time"><line x1="${P}" y1="${H - 26}" x2="${W - 10}" y2="${H - 26}" stroke="#dde3ec"/>
     ${[0.5, 1].map((f) => `<line x1="${P}" x2="${W - 10}" y1="${y((maxA * f) / 1.15)}" y2="${y((maxA * f) / 1.15)}" stroke="#edf0f6"/><text class="axis" x="${P - 6}" y="${y((maxA * f) / 1.15) + 3}" text-anchor="end">${esc(m((maxA * f) / 1.15))}</text>`).join("")}
     ${limits.map((e) => `<line x1="${P}" x2="${W - 10}" y1="${y(e.approval_limit)}" y2="${y(e.approval_limit)}" stroke="#6d28d9" stroke-dasharray="5 4"/><text class="axis" x="${W - 12}" y="${y(e.approval_limit) - 4}" text-anchor="end" fill="#6d28d9">Approval limit ${esc(m(e.approval_limit))}</text>`).join("")}
-    ${invs.map((i) => `<circle cx="${x(+i.invoice_date).toFixed(1)}" cy="${y(i.amount).toFixed(1)}" r="4.5" fill="${col[i.tier]}" opacity=".9"><title>${esc(i.invoice_no)} · ${fmtDate(i.invoice_date)} · ${money(i.amount)}</title></circle>`).join("")}
+    ${invs.map((i) => `<circle class="tl-pt" cx="${x(+i.invoice_date).toFixed(1)}" cy="${y(i.amount).toFixed(1)}" r="4.5" fill="${col[i.tier]}" opacity=".9" data-tip="${esc(i.invoice_no)} · ${money(i.amount)}\n${fmtDate(i.invoice_date)} · score ${i.risk}"/>`).join("")}
     <text class="axis" x="${P}" y="${H - 8}">${fmtDate(invs[0].invoice_date)}</text><text class="axis" x="${W - 10}" y="${H - 8}" text-anchor="end">${fmtDate(invs[invs.length - 1].invoice_date)}</text></svg>`;
 }
 function benfordChart(amounts) {
@@ -574,7 +811,7 @@ function benfordChart(amounts) {
   const maxP = Math.max(...b.obs.slice(1), ...BENFORD.slice(1)) * 1.1;
   const y = (p) => H - 20 - (p / maxP) * (H - 30);
   const pts = BENFORD.slice(1).map((p, d) => `${18 + d * 31 + bw / 2},${y(p).toFixed(1)}`).join(" ");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="First-digit distribution">${b.obs.slice(1).map((p, d) => `<rect x="${18 + d * 31}" y="${y(p)}" width="${bw}" height="${H - 20 - y(p)}" rx="2" fill="#b8c3d9"/><text class="axis" x="${18 + d * 31 + bw / 2}" y="${H - 6}" text-anchor="middle">${d + 1}</text>`).join("")}
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="First-digit distribution">${b.obs.slice(1).map((p, d) => `<rect x="${18 + d * 31}" y="${y(p)}" width="${bw}" height="${H - 20 - y(p)}" rx="2" fill="#b8c3d9" data-tip="First digit ${d + 1}\nObserved ${(p * 100).toFixed(1)}% · Benford ${(BENFORD[d + 1] * 100).toFixed(1)}%"/><text class="axis" x="${18 + d * 31 + bw / 2}" y="${H - 6}" text-anchor="middle">${d + 1}</text>`).join("")}
     <polyline points="${pts}" fill="none" stroke="#1f3a8a" stroke-width="2"/></svg><div class="tiny muted">${b.n} invoices · ${b.n < 50 ? "sample too small for a reliable test" : b.conformity}</div>`;
 }
 function vendorDrawer(v) {
@@ -628,15 +865,28 @@ function valueCalc(A) {
   const annualBenefit = prevented + labourSaved;
   return { p, prevented, labourToday, labourWith, labourSaved, annualBenefit, roi: p.cost > 0 ? annualBenefit / p.cost : 0, payback: annualBenefit > 0 ? (p.cost / annualBenefit) * 12 : null, net: annualBenefit - p.cost };
 }
+const WI_MODEL = [["leakage", "Loss rate", 0, 3, 0.1, (v) => `${(+v).toFixed(1)}% of spend`], ["caught", "Losses prevented", 0, 100, 1, (v) => `${Math.round(v)}%`], ["flagged", "Payments flagged for review", 0.1, 10, 0.1, (v) => `${(+v).toFixed(1)}%`], ["cost", "Platform cost per year", 0, 10000000, 100000, (v) => m(v)]];
+function bizBody(v) {
+  const p = v.p, ben = v.annualBenefit / 12;
+  const maxBar = Math.max(v.prevented, Math.abs(v.labourSaved), p.cost, 1);
+  const bar = (label, val, color, tip) => `<div class="row" style="grid-template-columns:150px 1fr 90px" data-tip="${esc(tip)}"><span>${label}</span><div class="track"><i style="width:${(Math.abs(val) / maxBar) * 100}%;background:${color}"></i></div><span class="right small">${val < 0 ? "−" : ""}${m(Math.abs(val))}</span></div>`;
+  const months = Array.from({ length: 25 }, (_, k) => ben * k - p.cost * (k >= 12 ? 2 : 1));
+  return `<div style="display:flex;gap:32px;flex-wrap:wrap;margin-bottom:14px"><div><div class="small muted">Return on cost</div><div class="bigfig pos">${v.roi.toFixed(1)}×</div></div><div><div class="small muted">Net benefit / year</div><div class="bigfig">${m(v.net)}</div></div><div><div class="small muted">Payback</div><div class="bigfig">${v.payback !== null ? `${v.payback.toFixed(1)} mo` : "—"}</div></div></div>
+    <div class="hbars">${bar("Losses prevented", v.prevented, "var(--release)", `Losses prevented\n${m(p.spend)} spend × ${p.leakage}% loss rate × ${p.caught}% prevented`)}${bar("Review time saved", v.labourSaved, v.labourSaved >= 0 ? "var(--info)" : "var(--hold)", `Review time saved\nManual checks ${m(v.labourToday)} → flagged reviews ${m(v.labourWith)} a year`)}${bar("Platform cost", -p.cost, "var(--hold)", `Platform cost\n${m(p.cost)} a year`)}</div>
+    <h4 class="small" style="margin:16px 0 6px">Cumulative net benefit, first 24 months</h4>
+    <div class="chartbox">${netLine(months, { fmt: m, label: "Cumulative net benefit over 24 months", marker: v.payback !== null && v.payback <= 24 ? { at: v.payback, label: `Pays back in ${v.payback.toFixed(1)} months` } : null, tip: (val, k) => `Month ${k}\n${val >= 0 ? "Net gain" : "Net cost"} ${m(Math.abs(val))}` })}</div>`;
+}
+function valueDonut(byType) {
+  const rows = Object.entries(byType).sort((a, b) => b[1] - a[1]), total = sum(rows.map((r) => r[1]));
+  const ring = donut(rows.map(([k, val], i) => ({ value: val, color: PALETTE[i % PALETTE.length], tip: `${k}\n${m(val)} · ${pctOf(val, total)} of value` })), { center: m(total), sub: "identified", label: `Value by risk type: ${rows.map(([k, val]) => `${k} ${m(val)}`).join(", ")}` });
+  return `<div class="dwrap">${ring}<ul class="dlegend">${rows.map(([k, val], i) => `<li><span data-tip="${esc(k)}\n${pctOf(val, total)} of identified value"><i style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(k)}<span class="v">${m(val)}</span></span></li>`).join("")}</ul></div>`;
+}
 function vValue(A) {
   const v = valueCalc(A), p = v.p, k = A.kpis, t = runTotals(A);
   S.valueCalc = v;
   const field = (key, label, step = "any") => `<label>${label}<input class="field" type="number" step="${step}" min="0" value="${p[key]}" data-model="${key}"></label>`;
-  const maxBar = Math.max(v.prevented, Math.abs(v.labourSaved), p.cost, 1);
-  const bar = (label, val, color) => `<div class="row" style="grid-template-columns:170px 1fr 90px"><span>${label}</span><div class="track"><i style="width:${(Math.abs(val) / maxBar) * 100}%;background:${color}"></i></div><span class="right small">${val < 0 ? "−" : ""}${m(Math.abs(val))}</span></div>`;
   const byType = {};
   for (const c of A.cases) { const key = { shell_vendor: "Conflict of interest", bank_change_fraud: "Bank-detail fraud", impersonation_email: "Email fraud", duplicate_invoice: "Duplicate billing", duplicate_vendor: "Duplicate billing", feedstock_overbilling: "Feedstock over-billing", new_vendor: "Vendor onboarding", amount_error: "Billing errors", split_invoice: "Approval breaches", control_breach: "Approval breaches" }[c.type] || "Other"; byType[key] = (byType[key] || 0) + (recoveredOf(c) || atStake(c)); }
-  const maxT = Math.max(...Object.values(byType), 1);
   return ph("Value", "", `<button class="btn" data-action="pdf">${icon("file", 15)}Report</button>`)
   + `<div class="grid g4">
       <div class="kpi hold"><div class="l">Held this run</div><div class="v">${m(t.hold.a)}</div><div class="s">${t.hold.n} payments</div></div>
@@ -644,9 +894,11 @@ function vValue(A) {
       <div class="kpi"><div class="l">Recoverable</div><div class="v">${m(recoverableOpen(A))}</div><div class="s">open cases</div></div>
       <div class="kpi"><div class="l">Fraud attempts blocked</div><div class="v">${m(k.attempted)}</div><div class="s">email</div></div></div>
   <div class="grid g2 mt">
-    ${card("Value by risk type", `<div class="hbars">${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([kk, val]) => `<div class="row" style="grid-template-columns:170px 1fr 80px"><span>${esc(kk)}</span><div class="track"><i style="width:${(val / maxT) * 100}%;background:var(--b-600)"></i></div><span class="right small">${m(val)}</span></div>`).join("")}</div>`)}
-    ${card("Business case", `<div style="display:flex;gap:32px;flex-wrap:wrap;margin-bottom:14px"><div><div class="small muted">Return on cost</div><div class="bigfig pos">${v.roi.toFixed(1)}×</div></div><div><div class="small muted">Net benefit / year</div><div class="bigfig">${m(v.net)}</div></div><div><div class="small muted">Payback</div><div class="bigfig">${v.payback !== null ? `${v.payback.toFixed(1)} mo` : "—"}</div></div></div>
-      <div class="hbars">${bar("Losses prevented", v.prevented, "var(--release)")}${bar("Review time saved", v.labourSaved, v.labourSaved >= 0 ? "var(--info)" : "var(--hold)")}${bar("Platform cost", -p.cost, "var(--hold)")}</div>`)}
+    <div class="grid" style="align-content:start">
+      ${card("Value by risk type", valueDonut(byType))}
+      ${card("Try different assumptions", `<div class="wi">${WI_MODEL.map(([key, label, min, max, step, fmt]) => `<label><span class="lh">${label}<b id="wv-${key}">${esc(fmt(p[key]))}</b></span><input type="range" min="${min}" max="${max}" step="${step}" value="${p[key]}" data-wi-model="${key}"></label>`).join("")}</div>`, { right: `<button class="btn sm ghost" data-action="model-reset">Reset</button>` })}
+    </div>
+    ${card("Business case", bizBody(v), { id: "biz" })}
   </div>
   <div class="mt">${card("Assumptions", `<div class="form" style="grid-template-columns:repeat(5,minmax(0,1fr))">${field("spend", `Annual spend (${currency()})`)}${field("invoices", "Invoices / year")}${field("leakage", "Loss rate (%)", "0.1")}${field("caught", "Prevented (%)", "1")}${field("cost", `Platform cost (${currency()})`)}
       ${field("rate", `Analyst cost / hr (${currency()})`)}${field("sample", "Checked manually (%)")}${field("minutes", "Min / manual check")}${field("flagged", "Flagged (%)", "0.1")}${field("reviewMin", "Min / flagged review")}</div>`, { right: `<button class="btn sm ghost" data-action="model-reset">Reset</button>` })}</div>`;
@@ -655,10 +907,31 @@ function vValue(A) {
 // ---------------------------------------------------------------------------------------------
 // Methodology
 // ---------------------------------------------------------------------------------------------
+const SIM_CODES = ["ROUND_AMOUNT", "OFF_HOURS", "NO_PO", "ML_ANOMALY", "BANK_CHANGE_RECENT", "NEW_VENDOR", "LIMIT_CLUSTER", "SOD_SELF_APPROVAL", "WEIGHT_GAP", "GRADE_MISMATCH", "DUP_FUZZY", "EMP_PAN"];
+function simResult() {
+  const ws = SIM_CODES.filter((c) => S.sim.has(c)).map((c) => sigW({ code: c }));
+  const p = 1 - ws.reduce((a, w) => a * (1 - w), 1), score = Math.round(p * 100);
+  const tier = score >= S.settings.blockAt ? "block" : score >= S.settings.reviewAt ? "review" : "clear";
+  return { score, tier, formula: ws.length ? `1 − ${ws.map((w) => `(1 − ${w.toFixed(2)})`).join(" × ")} = ${p.toFixed(2)}` : "No exceptions selected, so the score is 0" };
+}
+const simDecision = (r) => `${st(TIER_DEC[r.tier], DEC_LABEL[TIER_DEC[r.tier]])} <span class="small muted">at score ${r.score}</span>`;
+function updateSim() {
+  const r = simResult(), svg = $("#sim-out .gauge");
+  if (!svg) return;
+  svg.querySelector(".needle").style.setProperty("--a", `${-90 + (r.score / 100) * 180}deg`);
+  svg.querySelector(".gv").textContent = r.score;
+  svg.setAttribute("aria-label", `Example score ${r.score} of 100`);
+  $("#sim-dec").innerHTML = simDecision(r);
+  $("#sim-f").textContent = r.formula;
+}
 function vMethod(A) {
   const fam = { employee_link: "Conflict of interest", bank_change: "Bank details", duplicate: "Duplicate billing", feedstock: "Feedstock", amount: "Amounts", control: "Process", split: "Process", vendor_master: "Vendor master", pattern: "Patterns", ml: "Anomaly", new_vendor: "Vendor master" };
+  const r = simResult();
   return ph("Methodology", "")
-  + `<div class="grid g3">
+  + card("Try the scoring", `<div class="sim"><div><p class="small muted" style="margin-top:0">Tick the exceptions found on an imaginary payment. Each one closes part of the remaining gap to 100, so strong evidence counts more and weak signals alone stay low.</p>
+      <div class="simchips">${SIM_CODES.map((c) => `<label class="simchip"><input type="checkbox" data-sim="${c}"${S.sim.has(c) ? " checked" : ""}>${esc(SIGNALS[c].label)}<span class="w">${Math.round(sigW({ code: c }) * 100)}</span></label>`).join("")}</div></div>
+    <div class="simout" id="sim-out">${gauge(r.score, { review: S.settings.reviewAt, block: S.settings.blockAt, label: "Example score" })}<div id="sim-dec" aria-live="polite">${simDecision(r)}</div><span class="formula" id="sim-f">${esc(r.formula)}</span></div></div>`, { right: `<button class="btn sm ghost" data-action="sim-clear">Clear</button>` })
+  + `<div class="grid g3 mt">
     ${card("Scoring", `<p class="small" style="margin-top:0"><span class="formula">score = 100 × (1 − Π(1 − wᵢ))</span></p><dl class="kv"><dt>Hold</dt><dd>${S.settings.blockAt} and above</dd><dt>Review</dt><dd>${S.settings.reviewAt} to ${S.settings.blockAt - 1}</dd><dt>Release</dt><dd>below ${S.settings.reviewAt}</dd><dt>Learning</dt><dd>Weights update from case outcomes</dd></dl>`)}
     ${card("Techniques", `<ul class="plain"><li>Entity resolution across functions</li><li>Weighbridge and assay reconciliation</li><li>Approval-limit bunching test</li><li>Isolation-forest anomaly model</li><li>Email header and language analysis</li></ul>`)}
     ${card("Governance", `<ul class="plain"><li>Hold or release stays with the Finance Controller</li><li>Exceptions are indicators, not findings</li><li>Overrides and case actions are logged</li><li>Processing runs in the browser</li></ul>`)}
@@ -745,11 +1018,44 @@ document.addEventListener("click", async (e) => {
 
 async function onAction(act, el) {
   const A = S.A;
-  const curCase = () => A.cases.find((c) => c.id === S.arg) || A.cases.filter(({ open: (c) => !isClosed(c), closed: isClosed, critical: (c) => c.severity === "critical", all: () => true }[S.caseFilter]))[0];
+  const curCase = () => A.cases.find((c) => c.id === S.arg) || caseList(A)[0];
   switch (act) {
     case "close-drawer": closeDrawer(); break;
     case "runfilter": S.runFilter = el.dataset.f; render(); break;
-    case "casefilter": S.caseFilter = el.dataset.f; S.arg = null; history.replaceState(null, "", "#/app/cases"); render(); break;
+    case "run-go": closeDrawer(); S.runFilter = el.dataset.f || "all"; if (S.view === "run" && location.hash.startsWith("#/app/run")) render(); else location.hash = "#/app/run"; break;
+    case "cases-go": S.caseFilter = el.dataset.f || "open"; S.caseStage = null; location.hash = "#/app/cases"; break;
+    case "casefilter": S.caseFilter = el.dataset.f; S.caseStage = null; S.arg = null; history.replaceState(null, "", "#/app/cases"); render(); break;
+    case "stage": S.caseStage = S.caseStage === el.dataset.s ? null : el.dataset.s; S.arg = null; history.replaceState(null, "", "#/app/cases"); render(); break;
+    case "feed-sup": {
+      S.feedSup = el.dataset.v || null;
+      document.querySelectorAll(".feedmap .pt").forEach((p) => p.classList.toggle("dim", !!S.feedSup && p.dataset.sup !== S.feedSup));
+      document.querySelectorAll('[data-action="feed-sup"]').forEach((b) => { const on = (b.dataset.v || null) === S.feedSup; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+      break;
+    }
+    case "graph-reset": S.graphSel = null; render(); break;
+    case "wi-reset": S.wi = { hold: S.settings.blockAt, review: S.settings.reviewAt }; document.querySelector('[data-wi="hold"]').value = S.wi.hold; document.querySelector('[data-wi="review"]').value = S.wi.review; updateWhatIf(); break;
+    case "wi-apply": {
+      const { hold, review } = S.wi;
+      if (!(await confirmBox(`Hold payments scoring ${hold} or more and review from ${review}? This changes screening for every payment.`, "Apply thresholds"))) break;
+      S.settings.blockAt = hold; S.settings.reviewAt = review;
+      store.set("settings", Object.fromEntries(Object.entries(S.settings).filter(([kk, v]) => DEFAULTS[kk] !== v)));
+      analyzeNow(); render(); renderTopbar(); toast(`Thresholds applied: hold at ${hold}, review at ${review}`);
+      break;
+    }
+    case "approve-run": {
+      if (S.role !== "controller") { toast(`Only the Finance Controller can approve the run. Switch user to ${ROLES.controller.name}.`); break; }
+      const t = runTotals(A);
+      if (t.review.n) { S.runFilter = "review"; render(); toast(`Decide the ${t.review.n} payment${t.review.n > 1 ? "s" : ""} in review first.`); break; }
+      if (!(await confirmBox(`Release ${t.release.n} payments (${money(t.release.a)}) and hold ${t.hold.n} (${money(t.hold.a)})?`, "Approve run"))) break;
+      S.approved = { at: new Date().toISOString(), by: me().user, release: t.release, hold: t.hold };
+      store.set(`approved.${S.id}`, S.approved); S.runFilter = "all"; render();
+      const r = $(".banner")?.getBoundingClientRect();
+      confetti(r ? r.left + Math.min(r.width / 2, 260) : undefined, r ? r.top + 10 : undefined);
+      toast("Payment run approved. The hold list is ready for the bank.");
+      break;
+    }
+    case "unapprove": S.approved = null; store.del(`approved.${S.id}`); render(); toast("Run reopened for changes"); break;
+    case "sim-clear": S.sim.clear(); document.querySelectorAll("[data-sim]").forEach((b) => { b.checked = false; }); updateSim(); break;
     case "graphscope": S.graphScope = el.dataset.f; S.graphSel = null; render(); break;
     case "rundec": {
       const i = A.invoices.find((x) => x.doc_id === el.dataset.id);
@@ -809,7 +1115,17 @@ async function onAction(act, el) {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "role-select") { setRole(t.value); location.hash = `#/app/${ROLES[t.value].home}`; return; }
-  if (t.matches("[data-done]")) { if (t.checked) S.done[t.dataset.done] = 1; else delete S.done[t.dataset.done]; store.set(`done.${S.id}`, S.done); t.closest("li")?.classList.toggle("done", t.checked); return; }
+  if (t.matches("[data-done]")) {
+    if (t.checked) S.done[t.dataset.done] = 1; else delete S.done[t.dataset.done];
+    store.set(`done.${S.id}`, S.done); t.closest("li")?.classList.toggle("done", t.checked);
+    const boxes = [...document.querySelectorAll(".actions-list input[data-done]")];
+    if (t.checked && boxes.length && boxes.every((b) => b.checked)) {
+      const c = S.A.cases.find((x) => t.dataset.done.startsWith(`${x.key}|`)), r = t.getBoundingClientRect();
+      confetti(r.left + 8, r.top); toast(`All next steps complete${c ? ` for ${c.id}` : ""}`);
+    }
+    return;
+  }
+  if (t.matches("[data-sim]")) { if (t.checked) S.sim.add(t.dataset.sim); else S.sim.delete(t.dataset.sim); updateSim(); return; }
   if (t.id === "file") { addFiles(t.files); return; }
   if (t.matches("[data-src]")) { remap(S.pending[+t.dataset.src], t.value); render(); return; }
   if (t.matches("[data-map]")) { const s = S.pending[+t.dataset.map]; if (t.value) s.mapping[t.dataset.field] = t.value; else delete s.mapping[t.dataset.field]; return; }
@@ -824,6 +1140,21 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "gsearch") { searchSel = 0; renderSearch(); return; }
+  if (e.target.matches("[data-wi]")) {
+    const k = e.target.dataset.wi, v = Number(e.target.value);
+    S.wi[k] = v;
+    if (k === "hold" && S.wi.review >= v) { S.wi.review = Math.max(1, v - 1); $('[data-wi="review"]').value = S.wi.review; }
+    if (k === "review" && S.wi.hold <= v) { S.wi.hold = Math.min(100, v + 1); $('[data-wi="hold"]').value = S.wi.hold; }
+    updateWhatIf(); return;
+  }
+  if (e.target.matches("[data-wi-model]")) {
+    const k = e.target.dataset.wiModel, v = Number(e.target.value), cfg = WI_MODEL.find((x) => x[0] === k);
+    S.model = { ...(S.model || {}), [k]: v }; store.set("model", S.model);
+    const num = $(`[data-model="${k}"]`); if (num) num.value = v;
+    $(`#wv-${k}`).textContent = cfg[5](v);
+    const vc = valueCalc(S.A); S.valueCalc = vc; $("#biz .bd").innerHTML = bizBody(vc);
+    return;
+  }
   if (e.target.matches('[data-input="vq"]')) { S.vq = e.target.value; const pos = e.target.selectionStart; render(); const el = $('[data-input="vq"]'); el.focus(); el.setSelectionRange(pos, pos); }
 });
 document.addEventListener("submit", (e) => {
@@ -845,7 +1176,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") closeDrawer();
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".graph .node")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".graph .node, svg [role='button']")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
 });
 document.addEventListener("dragover", (e) => { const d = e.target.closest?.("#drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
 document.addEventListener("dragleave", (e) => { e.target.closest?.("#drop")?.classList.remove("over"); });
@@ -862,4 +1193,6 @@ async function checkProxy() {
 }
 
 window.addEventListener("hashchange", route);
+initTips();
+initGraphInteraction();
 route();

@@ -31,6 +31,7 @@ const html = await page.content();
 check(!/[\u{1F300}-\u{1FAFF}]/u.test(html), "no emoji in the portal markup");
 check(!/\b(demo|sandbox|sample data|fictional)\b/i.test(await page.textContent("body")), "no demo, sandbox or sample wording on the portal");
 check((await page.$$eval(".tl-item", (n) => n.length)) >= 5, "portal shows recent case activity");
+await page.waitForTimeout(1200);
 await shot("0-portal", false);
 await shot("0-portal-full");
 
@@ -40,12 +41,12 @@ await page.waitForSelector(".kpi");
 check(location => true, "operations tile opens a workspace");
 check((await page.inputValue("#role-select")) === "operations", "role switches to Operations & Quality");
 check(page.url().includes("#/app/feedstock"), "operations lands on feedstock reconciliation");
-await page.waitForTimeout(300);
+await page.waitForTimeout(1300);
 await shot("1-feedstock");
 
 for (const v of ["overview", "run", "cases", "graph", "inbox", "vendors", "value", "method", "data"]) {
   await page.goto(`${BASE}/#/app/${v}`);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1300);
   await shot(`2-${v}`);
 }
 await page.goto(`${BASE}/#/app/overview`);
@@ -56,6 +57,7 @@ const holds = await page.$$eval("button.on.hold", (n) => n.length);
 check(holds === key.scheduledBlock.length, `payment run holds ${key.scheduledBlock.length} invoices (got ${holds})`);
 await page.click("tr[data-inv] td:nth-child(2)");
 await page.waitForSelector(".drawer .sig");
+await page.waitForTimeout(1300);
 await shot("3-invoice-drawer", false);
 await page.keyboard.press("Escape");
 
@@ -70,6 +72,7 @@ await page.waitForFunction(() => [...document.querySelectorAll(".tl")].some((t) 
 check(await page.evaluate(() => [...document.querySelectorAll(".tl")].some((t) => t.textContent.includes("Legal briefed"))), "notes can be added to a case");
 await page.click('[data-action="memo"]');
 await page.waitForSelector(".memo h4");
+await page.waitForTimeout(800);
 await shot("4-case-shell", false);
 const feedCase = await page.$$eval(".citem", (n) => n.map((x) => [x.getAttribute("href"), x.textContent]).find((x) => x[1].includes("Feedstock"))?.[0]);
 check(!!feedCase, "feedstock over-billing case exists");
@@ -156,10 +159,10 @@ check((await page.textContent("#view")).includes("Imported"), "uploaded extracts
 // mobile
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${BASE}/#/app/overview`);
-await page.waitForTimeout(300);
+await page.waitForTimeout(1300);
 await shot("10-mobile-overview");
 await page.goto(`${BASE}/`);
-await page.waitForTimeout(300);
+await page.waitForTimeout(1300);
 await shot("10-mobile-portal", false);
 
 await browser.close();
