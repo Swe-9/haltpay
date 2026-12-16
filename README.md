@@ -23,12 +23,13 @@ HR, operations and IT, and holds the payments that don't add up.
   <img alt="Machine learning" src="https://img.shields.io/badge/ML-isolation%20forest%20%C2%B7%20naive%20Bayes-C2652A">
   <img alt="Language model" src="https://img.shields.io/badge/LLM-Google%20Gemini-C2652A?logo=googlegemini&logoColor=white">
   <img alt="Accessibility" src="https://img.shields.io/badge/accessibility-axe--core%20clean-1F3A8A">
-  <img alt="Tests" src="https://img.shields.io/badge/checks-369%20passing-18794E">
+  <img alt="Tests" src="https://img.shields.io/badge/checks-388%20passing-18794E">
 </p>
 
 <p>
   <a href="#the-business-problem">Problem</a> ·
   <a href="#try-it-in-30-seconds">Try it</a> ·
+  <a href="#product-tour">Tour</a> ·
   <a href="#features">Features</a> ·
   <a href="#interactive-charts">Charts</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -73,6 +74,12 @@ HaltPay gives Finance one control point before the payment run. It joins those r
 6. **Bring your own data.** *Data & settings* takes CSV, Excel or `.eml` exports from any ERP and maps the columns automatically.
 
 Use **Ctrl K** (or **⌘K**) at any time to jump to a case, supplier, invoice or email.
+
+### Product tour
+
+Prefer to be shown around? Open **Product tour** in the menu, or select *Take the product tour* on the home page. The tour opens each tab in turn and points at 26 features with a short explanation beside each one. Move with **←** and **→** (or Enter), close with **Esc**, or start from any stop. The page stays live, so you can try things as you go, and on a phone the explanation docks at the bottom of the screen.
+
+<div align="center"><img src="docs/screenshots/product-tour.png" alt="Product tour bubble pointing at the payment-run ring on the Overview, with step counter, progress bar, Back and Next buttons and keyboard hints" width="90%"></div>
 
 ## Features
 
@@ -294,7 +301,7 @@ Any static file server works. `tests/serve.mjs` also applies the production secu
 | `node tests/serve.mjs 8094` | Serve the site locally with production headers |
 | `node --test tests/engine.test.mjs tests/api.test.mjs` | Detection engine and AI proxy tests (16) |
 | `node tests/browser.test.mjs http://127.0.0.1:8094` | End-to-end journeys in Chrome (23 checks, needs Playwright) |
-| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, chart interaction, upload, export and setting, the AI model fallback and own-key flow, plus axe accessibility (330 checks) |
+| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, chart interaction, upload, export and setting, the AI model fallback and own-key flow, the product tour, plus axe accessibility (349 checks) |
 | `node scripts/generate-data.mjs` | Rebuild the bundled dataset in `data/` and `tests/expected-findings.json` |
 
 </details>
@@ -362,6 +369,7 @@ assets/js/data.js     file import, bundled dataset, browser storage
 assets/js/graph.js    entity-link map, dragging and link tracing
 assets/js/charts.js   SVG charts: rings, trend lines, columns, scatter, gauge, flows, heat map
 assets/js/fx.js       tooltips, count-up figures, entry motion
+assets/js/tour.js     guided product tour: spotlight, bubbles, arrow-key navigation
 assets/js/ai.js       assistant and memo drafting
 assets/js/report.js   PDF and CSV exports
 api/ai.js             optional hosted-model proxy (Vercel function)

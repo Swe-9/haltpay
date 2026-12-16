@@ -10,6 +10,7 @@ import { download, holdListCSV, riskRegisterCSV, findingsJSON, pdfReport } from 
 import { icon } from "./icons.js";
 import { COL, PALETTE, donut, sparkline, columns, scatter, gauge, buildUp, flows, heat, netLine, niceMax, logTicks } from "./charts.js";
 import { initTips, hideTip, enter, confetti } from "./fx.js";
+import { startTour } from "./tour.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const ROLES = {
@@ -237,6 +238,7 @@ const NAV = [
   ["Investigate", [["feedstock", "feedstock", "Feedstock", (A) => A.invoices.filter((i) => i.overbill > 0 && i.status !== "Paid").length], ["graph", "links", "Entity links"], ["inbox", "mail", "Mailbox", (A) => A.kpis.emailsFlagged], ["vendors", "vendors", "Vendors", (A) => A.kpis.vendorsFlagged]]],
   ["Insights", [["assistant", "assistant", "Assistant"], ["value", "value", "Value"], ["method", "method", "Methodology"]]],
   ["Admin", [["data", "data", "Data & settings"]]],
+  ["Help", [["tour", "tour", "Product tour"]]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map((i) => [i[0], i[2]])));
 
@@ -247,7 +249,7 @@ function render() {
     const n = A && cnt ? cnt(A) : 0;
     return `<a href="#/app/${id}" class="${S.view === id ? "on" : ""}"${S.view === id ? ' aria-current="page"' : ""}>${icon(ic, 17)}${label}${n ? `<span class="cnt ${alert ? "alert" : ""}">${n}</span>` : ""}</a>`;
   }).join("")}`).join("") + (A ? `<div class="meta">Chakan plant · FY 2026-27<br>Next run ${A.kpis.runDate ? fmtDate(A.kpis.runDate) : "—"}</div>` : "");
-  const views = { overview: vOverview, run: vRun, cases: vCases, feedstock: vFeedstock, graph: vGraph, inbox: vInbox, vendors: vVendors, assistant: vAssistant, value: vValue, method: vMethod, data: vData };
+  const views = { overview: vOverview, run: vRun, cases: vCases, feedstock: vFeedstock, graph: vGraph, inbox: vInbox, vendors: vVendors, assistant: vAssistant, value: vValue, method: vMethod, data: vData, tour: vTour };
   if (!A && S.view !== "data") { $("#view").innerHTML = `<div class="empty">No dataset loaded. <a href="#/app/data">Load data</a></div>`; return; }
   try {
     $("#view").innerHTML = (views[S.view] || vOverview)(A);
@@ -357,7 +359,8 @@ function renderPortal(A) {
       <div><div class="crumb">Group Finance ${icon("chevron", 14)} Controls &amp; Assurance</div>
         <h1>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(me().name.split(" ")[0])}</h1>
         <p class="lede">Accounts-payable assurance for Group Finance, Chakan recycling plant.</p>
-        <div class="p-facts"><div><b>${m(recoveredYTD(A))}</b>recovered this year</div><div><b>${openCases.length}</b>open cases</div><div><b>${k.invoices}</b>invoices screened</div><div><b>${CONTROLS.length}</b>controls</div></div></div>
+        <div class="p-facts"><div><b>${m(recoveredYTD(A))}</b>recovered this year</div><div><b>${openCases.length}</b>open cases</div><div><b>${k.invoices}</b>invoices screened</div><div><b>${CONTROLS.length}</b>controls</div></div>
+        <p class="p-tour"><button class="btn" data-action="tour-start" data-step="0">${icon("tour", 15)}Take the product tour</button></p></div>
       ${k.runDate ? `<div class="runcard"><div class="rc-top"><div><div class="t">Next payment run</div><div class="d">${fmtDate(k.runDate)}</div></div><a class="btn primary" href="#/app/run">Review run ${icon("chevron", 15)}</a></div>
         <div class="rc-grid"><div><div class="l">Payments</div><div class="v">${t.count}</div></div><div><div class="l">Value</div><div class="v">${m(t.total)}</div></div><div><div class="l">On hold</div><div class="v" style="color:var(--hold)">${m(t.hold.a)}</div></div><div><div class="l">For review</div><div class="v" style="color:var(--review)">${t.review.n}</div></div></div>
         <div class="rc-gate">${gateOnly(t)}</div>
@@ -616,7 +619,7 @@ function caseDetail(c, A) {
   ${g.nodes.length > 1 || emails.length ? `<div class="grid ${g.nodes.length > 1 && emails.length ? "g2" : ""} mt">${g.nodes.length > 1 ? `<section class="card"><div class="hd"><h3>Entity links</h3><div class="r"><a href="#/app/graph">Open map</a></div></div><div class="graphwrap">${renderGraph(g, { compact: true })}</div></section>` : ""}
     ${emails.length ? card("Emails", emails.map((x) => `<div class="flag" style="cursor:pointer" data-action="goto-email" data-id="${esc(x.email_id)}">${icon("mail", 16)}<span><b>${esc(x.subject)}</b><br><span class="mono small">${esc(x.from)}</span> · ${fmtDateTime(x.received_at)}</span></div>`).join("")) : ""}</div>` : ""}
   <div class="mt">${card("Investigation memo", mm ? `${mm.failed ? `<div class="ai-callout" style="margin:0 0 12px" role="status">${icon("alert", 16)}<span>${mm.failed === "shared" ? "This site's AI is busy or has used its quota, so this memo uses the built-in template." : `Your key could not be used: ${esc(mm.error || "")}`}</span><button class="btn sm" data-action="own-key">${mm.failed === "shared" ? "Use my own key" : "Change my key"}</button></div>` : ""}<div class="memo">${md(mm.text)}</div><div class="tiny muted mt">Drafted by ${esc(mm.source || "Built-in model")}</div>` : `<button class="btn primary" data-action="memo">${icon("file", 15)}Draft memo</button>`,
-    { right: mm ? `<button class="btn sm" data-action="memo-dl">${icon("download", 14)}Download</button><button class="btn sm" data-action="memo-copy">Copy</button>` : "" })}</div>`;
+    { id: "memo-card", right: mm ? `<button class="btn sm" data-action="memo-dl">${icon("download", 14)}Download</button><button class="btn sm" data-action="memo-copy">Copy</button>` : "" })}</div>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -745,7 +748,7 @@ function vInbox(A) {
   const linkedCase = A.cases.find((c) => c.emailIds.includes(x.email_id));
   const [tc, tl] = mailTier(x.tier);
   return ph("Mailbox screening", `${A.emails.length} emails · ${A.kpis.emailsFlagged} flagged`)
-  + `<div class="card" style="margin-bottom:14px"><div class="bd">${mailSummary(A)}</div></div>
+  + `<div class="card" id="mail-summary" style="margin-bottom:14px"><div class="bd">${mailSummary(A)}</div></div>
   <div class="split"><div class="clist">${list.map((e) => { const [c, l] = mailTier(e.tier); return `<button class="citem ${e.tier === "block" ? "sev-critical" : e.tier === "review" ? "sev-high" : ""} ${e === x ? "on" : ""}" data-action="email" data-id="${esc(e.email_id)}"><div class="top">${st(c, l)}<span style="margin-left:auto">${fmtDate(e.received_at)}</span></div><div class="t">${esc(e.subject)}</div><div class="m"><span class="mono">${esc(e.from)}</span></div></button>`; }).join("")}</div>
   <div><section class="card"><div class="bd"><div class="chead"><div class="scorebox ${x.tier}"><b>${Math.round(x.score * 100)}</b><span>risk</span></div><div style="flex:1"><div>${st(tc, tl)}</div><h2>${esc(x.subject)}</h2></div>${linkedCase ? `<a class="btn sm primary" href="#/app/cases/${linkedCase.id}">Case ${linkedCase.id}</a>` : ""}</div>
     <dl class="mhead mt"><dt>From</dt><dd>${esc(x.from_name)} &lt;${esc(x.from)}&gt;</dd>${x.reply_to ? `<dt>Reply-To</dt><dd>${esc(x.reply_to)}</dd>` : ""}<dt>To</dt><dd>${esc(x.to)}</dd><dt>Received</dt><dd>${fmtDateTime(x.received_at)}</dd>${x.attachments ? `<dt>Attachments</dt><dd>${esc(x.attachments)}</dd>` : ""}</dl>
@@ -985,6 +988,81 @@ function vMethod(A) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Product tour
+// ---------------------------------------------------------------------------------------------
+// each stop: the tab it opens (view), the element it points at (sel, widened to the closest `up`), and what to say
+function tourSteps(A) {
+  const topInvoice = () => A.invoices.filter((i) => i.status === "Scheduled").sort((a, b) => b.risk - a.risk)[0];
+  const stop = (tab, view, sel, title, body, extra = {}) => ({ tab, view, sel, title, body, ...extra });
+  return [
+    stop("Welcome", "overview", null, "Welcome to HaltPay", "HaltPay checks every supplier payment before Finance releases it, using records from accounts payable, procurement, HR, operations and IT. This tour visits each tab in about two minutes. Use the <kbd>←</kbd> and <kbd>→</kbd> keys or the buttons below."),
+    stop("Overview", "overview", ".grid.g5", "Headline figures", "What is on hold in this week's run, what has been recovered and what is still recoverable, each with its trend. Hover a card for details."),
+    stop("Overview", "overview", ".dwrap", "This week's payment run", "Every scheduled payment is marked hold, review or release. Select a segment or a row to open those payments.", { up: ".card" }),
+    stop("Overview", "overview", ".heat", "Exceptions by control", "Each row is an internal control and each column a month. Darker cells mean more exceptions; hover a cell for the count.", { up: ".card" }),
+    stop("Payment run", "run", ".riskmap", "Risk map", "Every payment in the run, plotted by risk score and amount. Select a dot to see why it scored the way it did.", { up: ".card" }),
+    stop("Payment run", "run", ".wi", "Try other thresholds", "Drag the sliders to see which payments would be held or reviewed at other scores, and how the amount held changes. Apply them when you are happy."),
+    stop("Payment run", "run", "tr[data-inv] .seg", "Decide each payment", "Accept the suggested decision or override it. Overrides are recorded, and the hold list for the bank downloads from the top of the page."),
+    stop("Payment run", "run", '[data-action="approve-run"]', "Approve the run", "Once nothing is left in review, the Finance Controller approves the run. Decisions are then locked until the run is reopened."),
+    stop("Payment run", "run", ".drawer .scorepanel", "Why a payment is held", "Each exception moves the score closer to the review and hold lines. The gauge shows the final score, and every exception is listed with the records behind it.",
+      { before: () => { const i = topInvoice(); if (i) openDrawer(...invoiceDrawer(i)); }, after: () => closeDrawer() }),
+    stop("Cases", "cases", ".pipe", "Case pipeline", "Exceptions that belong together become a case. Select a stage to see the cases in it."),
+    stop("Cases", "cases", ".chead", "A case file", "The evidence, the amount at stake, the owner and the activity timeline. Confirming or dismissing a case teaches HaltPay which checks to trust.", { up: ".card" }),
+    stop("Cases", "cases", "#memo-card", "Investigation memo", "Draft a memo for the CFO and Internal Audit in one click. Google Gemini writes it from the case evidence."),
+    stop("Feedstock", "feedstock", ".feedmap", "Weighbridge check", "Each battery lot billed against what the weighbridge recorded. Lots below the green band were billed for more weight than arrived.", { up: ".card" }),
+    stop("Feedstock", "feedstock", ".flows", "Chemistry check", "Billed battery chemistry against the lab result. Red ribbons are lots billed as a more valuable chemistry than the lab found.", { up: ".card" }),
+    stop("Entity links", "graph", "svg.graph", "Who is connected to whom", "Suppliers, employees and the identifiers they share, such as a PAN or a bank account. Drag nodes to rearrange them and hover one to trace its links.", { up: ".card" }),
+    stop("Mailbox", "inbox", "#mail-summary", "Mailbox screening", "Payment-instruction emails are checked for look-alike sender domains, impersonation and pressure tactics."),
+    stop("Mailbox", "inbox", ".mbody", "Warning signs in the email", "Suspicious phrases are highlighted in the message, and a spoofed sender domain is shown next to the real one on file.", { up: ".card" }),
+    stop("Vendors", "vendors", ".vmap", "Supplier risk map", "Each bubble is a supplier: how much it billed and how risky it looks. Select a bubble for its full profile.", { up: ".card" }),
+    stop("Assistant", "assistant", ".modelbar", "Ask in plain English", "Google Gemini answers from the screening results, citing case and invoice IDs. If the site's quota runs out, you can use your own Gemini or OpenAI key."),
+    stop("Assistant", "assistant", ".suggest", "Not sure what to ask?", "Start with one of these questions."),
+    stop("Value", "value", "#biz", "The business case", "Losses prevented, review time saved and platform cost, with the return on cost and the month the platform pays for itself."),
+    stop("Value", "value", "[data-wi-model]", "Try your own assumptions", "Drag a slider and the business case updates as you go.", { up: ".card" }),
+    stop("Methodology", "method", ".sim", "How the score works", "Tick exceptions on an imaginary payment and watch the gauge. Strong evidence counts for more; weak signals alone stay low.", { up: ".card" }),
+    stop("Data & settings", "data", "#drop", "Bring your own data", "Drop CSV, Excel or email files exported from any ERP. Columns are recognised automatically, and the files never leave your browser.", { up: ".card" }),
+    stop("Data & settings", "data", '[data-setting="blockAt"]', "Thresholds", "Set the hold and review scores and the tolerances behind each check. The card beside it chooses which AI model answers.", { up: ".card" }),
+    stop("Everywhere", null, ".gsearch", "Search anything", "Press <kbd>Ctrl</kbd> <kbd>K</kbd> (or <kbd>⌘</kbd> <kbd>K</kbd>) to jump straight to a case, supplier, invoice or email."),
+    stop("Everywhere", null, ".role", "Switch role", "Each team has its own workspace. Switch user to see HaltPay as Procurement, HR, Operations, IT Security or Internal Audit."),
+    stop("Done", null, null, "That's the tour", "Start with this week's payment run, or open any tab from the menu. You can take the tour again from <b>Product tour</b> in the menu."),
+  ];
+}
+// open a tab for the tour and resolve once it has rendered (false when already there)
+function tourGo(view) {
+  return new Promise((resolve) => {
+    if (S.view === view && location.hash.startsWith(`#/app/${view}`)) return resolve(false);
+    location.hash = `#/app/${view}`;
+    const t0 = Date.now();
+    const check = () => ((S.view === view && !$("#workspace").hidden) || Date.now() - t0 > 2500 ? resolve(true) : setTimeout(check, 30));
+    setTimeout(check, 30);
+  });
+}
+function beginTour(start = 0) {
+  startTour(tourSteps(S.A), {
+    navigate: tourGo, start,
+    onEnd: ({ quiet, completed }) => {
+      store.set("tourDone", true);
+      if (completed && !quiet) toast("Tour complete. Take it again any time from Product tour in the menu.");
+      $("#view")?.focus({ preventScroll: true });
+    },
+  });
+}
+function vTour(A) {
+  const steps = tourSteps(A), groups = [];
+  steps.forEach((s, n) => {
+    if (n === 0 || n === steps.length - 1) return;
+    let g = groups.find((x) => x.tab === s.tab);
+    if (!g) groups.push((g = { tab: s.tab, items: [] }));
+    g.items.push([n, s.title]);
+  });
+  return ph("Product tour", "A guided walk through every tab, in about two minutes")
+  + `<section class="card"><div class="bd tourhero"><div><h2>See what HaltPay does, one feature at a time</h2>
+      <p>The tour opens each tab in turn and points at the feature it describes. The page stays live, so you can try things as you go.</p>
+      <div class="tourkeys"><span><kbd>→</kbd> or <kbd>Enter</kbd> next</span><span><kbd>←</kbd> back</span><span><kbd>Esc</kbd> close</span></div></div>
+    <button class="btn primary" data-action="tour-start" data-step="0">${icon("tour", 16)}Start the tour</button></div></section>
+  <div class="mt">${card(`Stops <span class="muted small" style="font-weight:400">${steps.length - 2}</span>`, `<div class="tourstops">${groups.map((g) => `<div class="tourstop"><h4>${esc(g.tab)}</h4><ol>${g.items.map(([n, t]) => `<li><button data-action="tour-start" data-step="${n}"><span class="n">${n}</span>${esc(t)}</button></li>`).join("")}</ol></div>`).join("")}</div>`, { right: "Select a stop to start there" })}</div>`;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Data & settings
 // ---------------------------------------------------------------------------------------------
 function vData(A) {
@@ -1095,6 +1173,7 @@ async function onAction(act, el) {
       break;
     }
     case "unapprove": S.approved = null; store.del(`approved.${S.id}`); render(); toast("Run reopened for changes"); break;
+    case "tour-start": closeDrawer(); beginTour(+(el.dataset.step || 0)); break;
     case "sim-clear": S.sim.clear(); document.querySelectorAll("[data-sim]").forEach((b) => { b.checked = false; }); updateSim(); break;
     case "graphscope": S.graphScope = el.dataset.f; S.graphSel = null; render(); break;
     case "rundec": {

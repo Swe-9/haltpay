@@ -102,7 +102,7 @@ ok(await page.isHidden("#bell-count"), "notification badge clears after opening"
 // ---------------------------------------------------------------- navigation + axe
 section("Navigation, layout and accessibility on every page");
 const navs = await page.$$eval("#sidenav a", (n) => n.map((a) => a.getAttribute("href")));
-ok(navs.length === 11, `11 navigation items (got ${navs.length})`);
+ok(navs.length === 12, `12 navigation items (got ${navs.length})`);
 const axeCtx = AXE ? await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true }) : null;
 const axePage = axeCtx ? await axeCtx.newPage() : null;
 for (const href of navs) {
@@ -511,6 +511,63 @@ if (axeCtx) {
   ok(!r.length, `assistant with notice and key form axe: ${r.join("; ") || "clean"}`);
   await ap.close();
 }
+
+// ---------------------------------------------------------------- product tour
+section("Product tour");
+const VIEW_OF = ["overview", "overview", "overview", "overview", "run", "run", "run", "run", "run", "cases", "cases", "cases", "feedstock", "feedstock", "graph", "inbox", "inbox", "vendors", "assistant", "assistant", "value", "value", "method", "data", "data", "data", "data", "data"];
+const bubbleAt = (n) => page.waitForSelector(`.tour-bubble[data-step="${n}"]`, { timeout: 10000 });
+const bubbleInfo = () => page.evaluate(() => { const b = document.querySelector(".tour-bubble"), r = b.getBoundingClientRect(); return { n: +b.dataset.step, title: b.querySelector("h3").textContent, spot: !document.querySelector(".tour-spot").classList.contains("none"), inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, hash: location.hash, focused: b.contains(document.activeElement), drawer: !!document.querySelector(".drawer") }; });
+await go("#/app/tour");
+ok((await count(".tourstops button")) === VIEW_OF.length - 2, `the tour page lists every stop (${await count(".tourstops button")})`);
+await page.click('.tourhero [data-action="tour-start"]'); await bubbleAt(0);
+let bi = await bubbleInfo();
+ok(bi.hash === "#/app/overview" && !bi.spot && bi.inView && bi.focused && (await text(".tb-step")).includes(`1 of ${VIEW_OF.length}`), "Start the tour opens a welcome bubble on the Overview with keyboard focus");
+const stepFails = [];
+for (let n = 1; n < VIEW_OF.length; n++) {
+  await page.keyboard.press("ArrowRight"); await bubbleAt(n);
+  bi = await bubbleInfo();
+  const wantSpot = n !== VIEW_OF.length - 1;
+  if (!bi.hash.startsWith(`#/app/${VIEW_OF[n]}`) || !bi.inView || bi.spot !== wantSpot || (n === 8) !== bi.drawer) stepFails.push(`${n} ${bi.title} (${bi.hash}${bi.spot ? "" : ", no target"}${bi.inView ? "" : ", off screen"}${bi.drawer ? ", drawer" : ""})`);
+}
+ok(!stepFails.length, `→ walks all ${VIEW_OF.length} stops, opening each tab and pointing at its feature${stepFails.length ? `: ${stepFails.join("; ")}` : ""}`);
+await page.keyboard.press("ArrowLeft"); await bubbleAt(VIEW_OF.length - 2);
+ok((await bubbleInfo()).title === "Switch role", "← goes back one stop");
+await page.click('.tour-bubble [data-tour="prev"]'); await bubbleAt(VIEW_OF.length - 3);
+ok(true, "the Back button goes back one stop");
+await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+ok(!(await page.$(".tour-bubble")) && !(await page.$(".tour-spot")), "Esc closes the tour");
+await go("#/app/tour");
+await page.click('.tourstops [data-step="8"]'); await bubbleAt(8);
+bi = await bubbleInfo();
+ok(bi.hash === "#/app/run" && bi.drawer && (await page.isVisible(".drawer .scorepanel")), "selecting a stop starts there; the invoice stop opens the invoice");
+await page.keyboard.press("ArrowRight"); await bubbleAt(9);
+ok(!(await page.$(".drawer")) && page.url().includes("#/app/cases"), "moving on closes the invoice and opens Cases");
+await page.click('#sidenav a[href="#/app/vendors"]'); await page.waitForTimeout(200);
+ok(!(await page.$(".tour-bubble")) && page.url().endsWith("#/app/vendors"), "using the menu during the tour ends it");
+await go("#/app/tour"); await page.click(`.tourstops [data-step="${VIEW_OF.length - 2}"]`); await bubbleAt(VIEW_OF.length - 2);
+await page.keyboard.press("ArrowRight"); await bubbleAt(VIEW_OF.length - 1);
+await page.click('.tour-bubble [data-tour="close"]:not(.tb-x)'); await page.waitForSelector(".toast");
+ok((await text(".toast")).includes("Tour complete") && !(await page.$(".tour-bubble")), "Done finishes the tour");
+await go(""); await page.click('.p-tour [data-action="tour-start"]'); await bubbleAt(0);
+ok(page.url().endsWith("#/app/overview"), "the portal's Take the product tour button starts the tour");
+await page.click(".tb-x"); await page.waitForTimeout(100);
+ok(!(await page.$(".tour-bubble")), "the × button closes the tour");
+if (axeCtx) {
+  const tp = await axeCtx.newPage();
+  await nav(tp, `${BASE}/#/app/tour`); await tp.waitForTimeout(500);
+  await tp.click('.tourstops [data-step="4"]'); await tp.waitForSelector('.tour-bubble[data-step="4"]', { timeout: 10000 });
+  await tp.waitForFunction(() => !document.querySelector(".anim"), null, { timeout: 5000 });
+  await tp.addScriptTag({ path: AXE });
+  const r = await tp.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id} ${v.nodes[0]?.target}`));
+  ok(!r.length, `tour bubble axe: ${r.join("; ") || "clean"}`);
+  await tp.close();
+}
+const tourPhone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const tph = await tourPhone.newPage();
+await nav(tph, `${BASE}/#/app/tour`); await tph.waitForTimeout(500);
+await tph.click('.tourstops [data-step="12"]'); await tph.waitForSelector('.tour-bubble[data-step="12"]', { timeout: 10000 });
+ok(await tph.evaluate(() => { const r = document.querySelector(".tour-bubble").getBoundingClientRect(); return document.querySelector(".tour-bubble").classList.contains("sheet") && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }), "on a phone the bubble docks at the bottom of the screen");
+await tourPhone.close();
 
 // ---------------------------------------------------------------- routes, keyboard, mobile
 section("Routes, keyboard, 404, mobile");
