@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "functions": {
-    "api/ai.js": { "maxDuration": 30 }
+    "api/ai.js": { "maxDuration": 60 }
   },
   "headers": [
     {

@@ -203,7 +203,7 @@ ok((await text(".tl")).includes("Audit note from QA"), "note posts to the timeli
 const box = await page.$(".actions-list input[type=checkbox]");
 await box.check(); await page.reload(); await page.waitForTimeout(400);
 ok(await page.isChecked(".actions-list input[type=checkbox]"), "next-step checkbox persists after reload");
-await page.click('[data-action="memo"]'); await page.waitForSelector(".memo h4");
+await page.click('[data-action="memo"]'); await page.waitForSelector(".memo h4", { timeout: 90000 });
 p = await download(() => page.click('[data-action="memo-dl"]'));
 ok(readFileSync(p, "utf8").startsWith("# Investigation memo"), "memo downloads as Markdown");
 await page.click('[data-action="memo-copy"]'); await page.waitForSelector(".toast");
@@ -243,11 +243,11 @@ await go("#/app/assistant");
 const chips = await page.$$eval(".suggest button", (n) => n.map((b) => b.dataset.q));
 for (let k = 0; k < chips.length; k++) {
   await page.click(`.suggest button[data-q="${chips[k]}"]`);
-  await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c && !document.querySelector(".typing"), k + 2, { timeout: 8000 });
+  await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c && !document.querySelector(".typing"), k + 2, { timeout: 90000 });
 }
 ok((await count(".msg.bot")) === chips.length + 1, `all ${chips.length} suggested questions answer`);
 await page.fill("#q", "Is Patel Hazmat Logistics safe to pay?"); await page.press("#q", "Enter");
-await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c, chips.length + 2);
+await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c, chips.length + 2, { timeout: 90000 });
 ok(true, "free-text question answers");
 await go("#/app/value");
 for (const f of await page.$$eval("[data-model]", (n) => n.map((i) => i.dataset.model))) {
@@ -314,7 +314,7 @@ for (const prov of ["openai", "ollama", "proxy", "builtin"]) {
   await page.selectOption('[data-llm="provider"]', prov); await page.waitForTimeout(150);
   if (prov === "openai") ok(!!(await page.$('[data-llm="api_key"]')), "OpenAI-compatible option shows key field");
   if (prov === "ollama") ok(!!(await page.$('[data-llm="base_url"]')), "Ollama option shows base URL");
-  if (prov === "proxy") { await page.waitForFunction(() => document.querySelector("#proxy-status")?.textContent.length > 3); ok((await text("#proxy-status")).includes("Not configured"), "hosted option reports server status"); }
+  if (prov === "proxy") { await page.waitForFunction(() => document.querySelector("#proxy-status")?.textContent.length > 3); ok(/Not configured|Connected/.test(await text("#proxy-status")), `hosted option reports server status (${await text("#proxy-status")})`); }
 }
 await page.click('[data-action="llm-test"]'); await page.waitForFunction(() => /Built-in/.test(document.querySelector("#llm-result").textContent));
 ok(true, "connection test reports the built-in model");

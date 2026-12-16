@@ -6,9 +6,11 @@
 
 ### Stop the wrong payment before it leaves the bank.
 
-HaltPay is the payment assurance platform of Reverra Materials, a lithium-ion battery recycler.<br>
-It checks every supplier payment against accounts payable, the vendor master, purchase orders,<br>
-weighbridge and lab records, HR data and the accounts-payable mailbox, and holds the payments that don't add up.
+HaltPay is the Finance team's payment assurance tool at Reverra Materials, a lithium-ion battery recycler.<br>
+Before each payment run it checks every supplier payment against records from accounts payable, procurement,<br>
+HR, operations and IT, and holds the payments that don't add up.
+
+**Domain:** Finance (accounts payable) · **Used by:** the Finance Controller, with evidence from five other teams
 
 <p>
   <a href="https://haltpay.vercel.app"><img alt="Live site" src="https://img.shields.io/badge/live%20site-haltpay.vercel.app-1F3A8A?style=for-the-badge&logo=vercel&logoColor=white"></a>
@@ -19,6 +21,7 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
   <img alt="No build step" src="https://img.shields.io/badge/build-none-1F3A8A">
   <img alt="Vercel" src="https://img.shields.io/badge/hosting-Vercel-000000?logo=vercel&logoColor=white">
   <img alt="Machine learning" src="https://img.shields.io/badge/ML-isolation%20forest%20%C2%B7%20naive%20Bayes-C2652A">
+  <img alt="Language model" src="https://img.shields.io/badge/LLM-Google%20Gemini-C2652A?logo=googlegemini&logoColor=white">
   <img alt="Accessibility" src="https://img.shields.io/badge/accessibility-axe--core%20clean-1F3A8A">
   <img alt="Tests" src="https://img.shields.io/badge/checks-352%20passing-18794E">
 </p>
@@ -46,13 +49,13 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
 
 ## The business problem
 
-Accounts payable releases supplier payments every week, but the evidence that a payment is wrong is spread across teams. The vendor master sits with Procurement, employee records with HR, weighbridge tickets and lab assays with Operations, and payment-instruction emails with IT. Each team checks its own records, so frauds and errors that only show up when records are joined get paid. Organisations lose an estimated 5% of revenue to occupational fraud, typically found only after about 12 months ([ACFE, 2024](https://www.acfe.com/-/media/files/acfe/pdfs/rttn/2024/2024-report-to-the-nations.pdf)), and business email compromise alone caused $2.77 billion of reported losses in 2024 ([FBI IC3, 2024](https://www.ic3.gov/AnnualReport/Reports/2024_IC3Report.pdf)).
+**Finance: accounts payable.** Finance releases supplier payments every week and is accountable for every rupee that leaves the bank, but the evidence that a payment is wrong is spread across other teams. The vendor master sits with Procurement, employee records with HR, weighbridge tickets and lab assays with Operations, and payment-instruction emails with IT. Each team checks its own records, so frauds and errors that only show up when records are joined get paid. Organisations lose an estimated 5% of revenue to occupational fraud, typically found only after about 12 months ([ACFE, 2024](https://www.acfe.com/-/media/files/acfe/pdfs/rttn/2024/2024-report-to-the-nations.pdf)), and business email compromise alone caused $2.77 billion of reported losses in 2024 ([FBI IC3, 2024](https://www.ic3.gov/AnnualReport/Reports/2024_IC3Report.pdf)).
 
-HaltPay joins those records before the payment run, scores every payment and holds the ones that don't add up, so money is stopped before it leaves the bank instead of being chased afterwards.
+HaltPay gives Finance one control point before the payment run. It joins those records, scores every payment and holds the ones that don't add up, so money is stopped before it leaves the bank instead of being chased afterwards. The other teams act as sources of evidence and investigate the cases routed to them; the hold or release decision stays with the Finance Controller.
 
-| Function | Records used | What it catches |
+| Team | Evidence it supplies to Finance | What it catches |
 | :--- | :--- | :--- |
-| Finance | AP invoices, payments and approvals | Duplicate and split invoices, approval-limit breaches |
+| Finance (accounts payable) | Invoices, payments and approvals | Duplicate and split invoices, approval-limit breaches |
 | Procurement | Vendor master, bank-detail changes, purchase orders | Shell and duplicate vendors, unverified bank changes |
 | HR | Employee master | Vendors that share a PAN, bank account, phone or address with an employee |
 | Operations | Weighbridge tickets and lab assays | Over-billed feedstock weight and battery chemistry |
@@ -99,7 +102,7 @@ Look-alike domains, display-name impersonation, reply-to redirection and bank-ch
 GSTIN checksum, PAN holder type, duplicate records, shared bank accounts and each supplier's billing history plotted against approval limits.
 
 ### Assistant
-Plain-English questions about the run, a case, a supplier or a person, answered with case and document IDs. Works offline, or with a hosted model.
+Plain-English questions about the run, a case, a supplier or a person, answered by Google Gemini from the screening results, with case and document IDs. Gemini also drafts the investigation memos. If the model is busy or unreachable, the built-in engine answers instead.
 
 ### Value
 Value held, recovered and still recoverable, broken down by risk type. A business case model with sliders for the key assumptions shows return on cost, payback and 24 months of cumulative net benefit.
@@ -238,7 +241,7 @@ flowchart LR
 | Detection engine (`engine.js`) | Entity resolution, 42 checks across 10 controls, noisy-OR scoring, case grouping and weight learning from case outcomes |
 | Machine learning (`ml.js`) | Isolation forest for unusual payments, naive Bayes classifier for email intent, Benford and binomial tests |
 | Interface (`app.js`, `charts.js`, `fx.js`, `graph.js`) | Role-based workspaces, interactive SVG charts and the entity-link map, with no framework or chart library |
-| Assistant (`ai.js`, `api/ai.js`) | Answers questions and drafts memos from the findings with a built-in engine. If an API key is set in Vercel, it uses any OpenAI-compatible model through the serverless proxy, which keeps the key on the server |
+| Assistant (`ai.js`, `api/ai.js`) | Answers questions and drafts memos with Google Gemini through the serverless proxy, which keeps the key on the server, accepts requests only from the site, limits each visitor and falls back to a second model when one is busy. Without a key, the built-in engine answers |
 | Reports (`report.js`) | PDF assurance report (jsPDF), CSV hold list and risk register, Markdown memos |
 
 <details>
@@ -253,7 +256,7 @@ flowchart LR
 | Fuzzy entity resolution (Jaro-Winkler, token similarity, PAN, GSTIN, bank and phone keys) | Links suppliers, employees and bank accounts across functions even when written differently |
 | Statistical tests (Benford's law, binomial bunching test, robust z-scores) | Detects billing manipulated to stay under approval limits |
 | Learning from outcomes | Confirmed and dismissed cases update the weight of each check, and every payment is re-scored |
-| Language assistant | Plain-English questions and investigation memos, grounded in case and document IDs |
+| Large language model (Google Gemini `gemini-3.1-flash-lite`, falling back to `gemini-3.5-flash-lite`) | Plain-English questions and investigation memos, grounded in the screening results with case and document IDs |
 
 </details>
 
@@ -308,15 +311,17 @@ vercel deploy --prod
 
 **From GitHub.** Import the repository in Vercel with framework preset **Other**, no build command, and this folder as the root directory.
 
-No environment variables are needed. To connect a hosted language model to the Assistant, set these and redeploy:
+The site works without environment variables; the Assistant then uses its built-in engine. To connect a language model, set these and redeploy. The live site uses Google Gemini through its OpenAI-compatible endpoint (`OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `OPENAI_MODEL=gemini-3.1-flash-lite,gemini-3.5-flash-lite`).
 
 | Variable | Purpose |
 | :--- | :--- |
-| `OPENAI_API_KEY` | Enables `/api/ai` |
+| `OPENAI_API_KEY` | Enables `/api/ai` (an OpenAI key, or a Google AI Studio key for Gemini) |
 | `OPENAI_BASE_URL` | Any OpenAI-compatible endpoint (default `https://api.openai.com/v1`) |
-| `OPENAI_MODEL` | Default `gpt-4o-mini` |
+| `OPENAI_MODEL` | Default `gpt-4o-mini`; a comma-separated list is tried in order when a model is busy or over quota |
 | `ACCESS_CODE` | Optional code that users must enter before the hosted model is used |
 | `ALLOW_MODEL_OVERRIDE` | `true` lets users choose the model name |
+| `ALLOWED_ORIGINS` | Optional extra sites allowed to call `/api/ai`; the site itself is always allowed |
+| `RATE_LIMIT` | Questions per visitor per 10 minutes (default 40) |
 
 The deployed site is about 0.5 MB. `tests/`, `scripts/` and `docs/` are excluded by `.vercelignore`.
 
@@ -336,7 +341,7 @@ Screenshots of every page are in [`docs/screenshots`](docs/screenshots).
 ## Security and privacy
 
 - **Processing stays in the browser.** Imported files are parsed on the device and stored in IndexedDB. There is no application database.
-- **Minimal data to models.** The hosted model receives summarised findings, never raw ledgers or salary accounts. The API key stays on the server.
+- **Minimal data to models.** Gemini receives summarised findings, never raw ledgers or salary accounts. The API key stays on the server, the function answers only requests from this site, and each visitor is limited to 40 questions per 10 minutes.
 - **Security headers.** The site sends a strict Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `nosniff` and a restrictive Permissions-Policy. It is also excluded from search engines (`robots.txt` and `noindex`).
 - **Explainable decisions.** Every hold lists its exceptions and source records, overrides are logged, and the final hold or release decision stays with the Finance Controller.
 
@@ -374,4 +379,5 @@ scripts/              dataset builder
 - GSTIN and PAN checks apply to Indian records; other tax IDs are not validated.
 - Feedstock reference rates come from the dataset's clean lots, not live market prices.
 - Browser storage belongs to one device; there is no multi-user server.
+- The assistant has no sign-in: anyone with the link can ask questions. The per-visitor limit is kept in memory for each function instance, so it slows misuse rather than enforcing a strict quota. Set `ACCESS_CODE` to require a code.
 - Reverra Materials, its people, suppliers and figures are illustrative.

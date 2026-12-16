@@ -355,7 +355,7 @@ function renderPortal(A) {
   return `<div class="p-head"><div class="p-wrap p-hero">
       <div><div class="crumb">Group Finance ${icon("chevron", 14)} Controls &amp; Assurance</div>
         <h1>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(me().name.split(" ")[0])}</h1>
-        <p class="lede">Payment Assurance for the Chakan recycling plant.</p>
+        <p class="lede">Accounts-payable assurance for Group Finance, Chakan recycling plant.</p>
         <div class="p-facts"><div><b>${m(recoveredYTD(A))}</b>recovered this year</div><div><b>${openCases.length}</b>open cases</div><div><b>${k.invoices}</b>invoices screened</div><div><b>${CONTROLS.length}</b>controls</div></div></div>
       ${k.runDate ? `<div class="runcard"><div class="rc-top"><div><div class="t">Next payment run</div><div class="d">${fmtDate(k.runDate)}</div></div><a class="btn primary" href="#/app/run">Review run ${icon("chevron", 15)}</a></div>
         <div class="rc-grid"><div><div class="l">Payments</div><div class="v">${t.count}</div></div><div><div class="l">Value</div><div class="v">${m(t.total)}</div></div><div><div class="l">On hold</div><div class="v" style="color:var(--hold)">${m(t.hold.a)}</div></div><div><div class="l">For review</div><div class="v" style="color:var(--review)">${t.review.n}</div></div></div>
@@ -838,7 +838,7 @@ const SUGGEST = ["What is on hold this run?", "Which cases need action first?", 
 function vAssistant() {
   const ext = llmEnabled(S.llm);
   const msgs = [{ role: "bot", text: `Hello ${me().name.split(" ")[0]}. Ask about payments, cases, suppliers or employees.` }, ...S.chat];
-  return ph("Assistant", "")
+  return ph("Assistant", `Answers from ${esc(llmLabel(S.llm))}, using only the screening results`)
   + `<section class="card chat"><div class="msgs" aria-live="polite">${msgs.map((x) => `<div class="msg ${x.role}">${x.role === "bot" ? md(x.text) : esc(x.text)}${x.role === "bot" && ext && x.source ? `<div class="src">${esc(x.source)}</div>` : ""}</div>`).join("")}${S.busy ? `<div class="msg bot typing">Working…</div>` : ""}</div>
     <div class="suggest">${SUGGEST.map((q) => `<button data-action="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <form class="composer" data-form="ask"><input class="field" id="q" placeholder="Ask a question" autocomplete="off" aria-label="Question"><button class="btn primary" type="submit">${icon("send", 15)}Ask</button></form></section>`;
@@ -1195,4 +1195,10 @@ async function checkProxy() {
 window.addEventListener("hashchange", route);
 initTips();
 initGraphInteraction();
+// use this deployment's hosted model unless the user has chosen a provider in Data & settings
+proxyStatus().then((s) => {
+  if (!s.configured || localStorage.getItem("haltpay.llm")) return;
+  S.llm = { ...S.llm, provider: "proxy", model: s.model || "" };
+  if (S.view === "assistant" && location.hash.startsWith("#/app")) render();
+});
 route();

@@ -2,7 +2,7 @@
   "name": "haltpay",
   "version": "2.4.0",
   "private": true,
-  "description": "HaltPay Payment Assurance: pre-payment screening of supplier payments.",
+  "description": "HaltPay Payment Assurance: Finance (accounts payable) screening of supplier payments before each payment run.",
   "type": "module",
   "scripts": {
     "serve": "node tests/serve.mjs 8094",

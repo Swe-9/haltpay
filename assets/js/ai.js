@@ -12,7 +12,8 @@ export const DEFAULT_LLM = { provider: "builtin", base_url: "", model: "", api_k
 export function loadLLM() { try { return { ...DEFAULT_LLM, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (_) { return { ...DEFAULT_LLM }; } }
 export function saveLLM(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (_) { /* ignore */ } }
 export const llmEnabled = (s) => !!s && (s.provider === "proxy" || ((s.provider === "openai" || s.provider === "ollama") && !!s.model));
-export const llmLabel = (s) => (!llmEnabled(s) ? "Built-in model" : s.provider === "proxy" ? `Hosted model${s.model ? ` · ${s.model}` : ""}` : `${s.provider === "openai" ? "External model" : "Ollama"} · ${s.model}`);
+let lastHostedModel = "";
+export const llmLabel = (s) => (!llmEnabled(s) ? "Built-in model" : s.provider === "proxy" ? `Hosted model${lastHostedModel || s.model ? ` · ${lastHostedModel || s.model}` : ""}` : `${s.provider === "openai" ? "External model" : "Ollama"} · ${s.model}`);
 const baseUrl = (s) => (s.base_url ? s.base_url.replace(/\/+$/, "") : s.provider === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1");
 
 export async function chat(s, messages, { maxTokens = 1200 } = {}) {
@@ -24,6 +25,7 @@ export async function chat(s, messages, { maxTokens = 1200 } = {}) {
         body: JSON.stringify({ messages, max_tokens: maxTokens, temperature: s.temperature, model: s.model || undefined }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `AI proxy returned HTTP ${r.status}`);
+      if (j.model) lastHostedModel = j.model;
       return j.content;
     }
     if (s.provider === "ollama") {
@@ -68,7 +70,7 @@ export function contextFor(A, question = "") {
   ].filter(Boolean).join("\n\n");
 }
 
-const SYSTEM = `You are the Payment Assurance assistant at Reverra Materials, a lithium-ion battery recycler. You support the Finance Controller, Procurement, HR, Operations, IT Security and Internal Audit. Answer ONLY from the findings provided.
+const SYSTEM = `You are the payment assurance assistant in Group Finance at Reverra Materials, a lithium-ion battery recycler. You support the Finance Controller and accounts payable, and the teams that supply evidence: Procurement, HR, Operations, IT Security and Internal Audit. Answer ONLY from the findings provided.
 Cite case IDs (C-01...) and invoice/vendor IDs. Use Indian number format with ₹ and lakh/crore where natural. Be concise and practical:
 lead with the answer, then the evidence, then the next action. Findings are risk indicators, not proof of guilt; say so when naming people.`;
 
@@ -191,9 +193,10 @@ export async function memo(c, A, llm) {
   const base = memoTemplate(c, A);
   if (!llmEnabled(llm)) return { text: base, source: "Built-in model" };
   try {
-    const text = await chat(llm, [{ role: "system", content: `${SYSTEM}\nRewrite the draft into a crisp investigation memo for the CFO and Head of Internal Audit. Keep every number and ID exactly as given. Use Markdown headings. Max 350 words.` },
+    const text = await chat(llm, [{ role: "system", content: `${SYSTEM}\nRewrite the draft into a crisp investigation memo for the CFO and Head of Internal Audit. Keep every number and ID exactly as given. Start with the first section; do not repeat the title. Use "## " headings and "- " bullets. Max 350 words.` },
       { role: "user", content: base }], { maxTokens: 900 });
-    return { text, source: llmLabel(llm) };
+    const body = String(text).trim().replace(/^#\s+[^\n]*\n+/, "");
+    return { text: `# Investigation memo: ${c.id}\n\n${body}`, source: llmLabel(llm) };
   } catch (e) { return { text: `${base}\n\n_(Hosted model unavailable: ${e.message})_`, source: "Built-in model" }; }
 }
 

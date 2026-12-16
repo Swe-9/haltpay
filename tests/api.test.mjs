@@ -3,13 +3,59 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import handler from "../api/ai.js";
 
+const SITE = { host: "haltpay.test", origin: "https://haltpay.test" };
+let visitor = 0;
 function call(method, { body, headers = {}, env = {} } = {}) {
   const saved = { ...process.env };
   Object.assign(process.env, env);
-  for (const k of ["OPENAI_API_KEY", "ACCESS_CODE", "OPENAI_MODEL"]) if (!(k in env)) delete process.env[k];
+  for (const k of ["OPENAI_API_KEY", "ACCESS_CODE", "OPENAI_MODEL", "RATE_LIMIT", "ALLOWED_ORIGINS"]) if (!(k in env)) delete process.env[k];
   const res = { code: 0, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
-  return Promise.resolve(handler({ method, body, headers }, res)).then(() => { process.env = saved; return res; });
+  const h = { ...SITE, "x-forwarded-for": `10.0.0.${++visitor}`, ...headers };
+  return Promise.resolve(handler({ method, body, headers: h }, res)).then(() => { process.env = saved; return res; });
 }
+const okFetch = (content = "ok") => async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+
+test("only answers requests from the site itself or listed origins", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = okFetch();
+  try {
+    const msg = { messages: [{ role: "user", content: "hi" }] };
+    assert.equal((await call("POST", { env: { OPENAI_API_KEY: "k" }, body: msg, headers: { origin: "https://elsewhere.example" } })).code, 403);
+    assert.equal((await call("POST", { env: { OPENAI_API_KEY: "k" }, body: msg, headers: { origin: undefined } })).code, 403, "no Origin or Referer is refused");
+    assert.equal((await call("POST", { env: { OPENAI_API_KEY: "k" }, body: msg, headers: { origin: undefined, referer: "https://haltpay.test/#/app/assistant" } })).code, 200);
+    assert.equal((await call("POST", { env: { OPENAI_API_KEY: "k", ALLOWED_ORIGINS: "https://partner.example" }, body: msg, headers: { origin: "https://partner.example" } })).code, 200);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("limits questions per visitor", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = okFetch();
+  try {
+    const opts = { env: { OPENAI_API_KEY: "k", RATE_LIMIT: "2" }, body: { messages: [{ role: "user", content: "hi" }] }, headers: { "x-forwarded-for": "203.0.113.9" } };
+    assert.equal((await call("POST", opts)).code, 200);
+    assert.equal((await call("POST", opts)).code, 200);
+    const third = await call("POST", opts);
+    assert.equal(third.code, 429);
+    assert.match(third.body.error, /Too many questions/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("falls back to the next model when one is busy, and stops on other errors", async () => {
+  const realFetch = globalThis.fetch;
+  const tried = [];
+  globalThis.fetch = async (url, init) => { const { model } = JSON.parse(init.body); tried.push(model); return model === "busy" ? new Response("high demand", { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: `from ${model}` } }] }), { status: 200 }); };
+  try {
+    const r = await call("POST", { env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "busy, steady" }, body: { messages: [{ role: "user", content: "hi" }] } });
+    assert.deepEqual(r.body, { content: "from steady", model: "steady" });
+    assert.deepEqual(tried, ["busy", "steady"]);
+    globalThis.fetch = async () => new Response("bad key", { status: 401 });
+    const bad = await call("POST", { env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "a,b" }, body: { messages: [{ role: "user", content: "hi" }] } });
+    assert.equal(bad.code, 502);
+    assert.match(bad.body.error, /401/);
+    const status = await call("GET", { env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "first, second" } });
+    assert.equal(status.body.model, "first");
+  } finally { globalThis.fetch = realFetch; }
+});
 
 test("GET reports configuration without exposing the key", async () => {
   const off = await call("GET");
