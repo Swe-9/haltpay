@@ -1,0 +1,147 @@
+{
+  "scheduledBlock": [
+    "AP510708",
+    "AP510726",
+    "AP510657",
+    "AP510666",
+    "AP510725",
+    "AP510728",
+    "AP510697",
+    "AP510733"
+  ],
+  "scheduledReview": [
+    "AP510646"
+  ],
+  "recoverable": [
+    "AP510524",
+    "AP510482",
+    "AP510133",
+    "AP510181",
+    "AP510307",
+    "AP510372",
+    "AP510487",
+    "AP510552",
+    "AP510673",
+    "AP510267",
+    "AP510331"
+  ],
+  "paidFraud": [
+    "AP510354",
+    "AP510385",
+    "AP510407",
+    "AP510435",
+    "AP510465",
+    "AP510499",
+    "AP510527",
+    "AP510554",
+    "AP510583",
+    "AP510626",
+    "AP510648",
+    "AP510679"
+  ],
+  "vendors": {
+    "V042": "shell",
+    "V001": "bec",
+    "V041": "duplicate_vendor",
+    "V043": "ghost",
+    "V009": "feedstock"
+  },
+  "emailsMalicious": [
+    "E-014",
+    "E-015",
+    "E-016"
+  ],
+  "cases": [
+    {
+      "type": "shell_vendor",
+      "vendor_ids": [
+        "V042"
+      ],
+      "employee": "E1003"
+    },
+    {
+      "type": "bank_change_fraud",
+      "vendor_ids": [
+        "V001"
+      ],
+      "email": "E-014"
+    },
+    {
+      "type": "duplicate_invoice",
+      "vendor_ids": [
+        "V011"
+      ],
+      "paid": true
+    },
+    {
+      "type": "duplicate_invoice",
+      "vendor_ids": [
+        "V010"
+      ],
+      "paid": false
+    },
+    {
+      "type": "duplicate_vendor",
+      "vendor_ids": [
+        "V014",
+        "V041"
+      ]
+    },
+    {
+      "type": "split_invoice",
+      "vendor_ids": [
+        "V017"
+      ]
+    },
+    {
+      "type": "new_vendor",
+      "vendor_ids": [
+        "V043"
+      ]
+    },
+    {
+      "type": "amount_error",
+      "vendor_ids": [
+        "V022"
+      ]
+    },
+    {
+      "type": "po_after_invoice",
+      "vendor_ids": [
+        "V021"
+      ]
+    },
+    {
+      "type": "feedstock_overbilling",
+      "vendor_ids": [
+        "V009"
+      ]
+    },
+    {
+      "type": "duplicate_invoice",
+      "vendor_ids": [
+        "V015"
+      ],
+      "historical": true
+    },
+    {
+      "type": "feedstock_overbilling",
+      "vendor_ids": [
+        "V005"
+      ],
+      "historical": true
+    },
+    {
+      "type": "amount_error",
+      "vendor_ids": [
+        "V012"
+      ],
+      "historical": true
+    }
+  ],
+  "splitInvoices": [
+    "AP510613",
+    "AP510614",
+    "AP510617"
+  ]
+}

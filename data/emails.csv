@@ -1,0 +1,75 @@
+email_id,received_at,from_name,from_address,reply_to,to,subject,body,attachments
+E-005,2026-07-10 11:05,Western Alkalies Finance,finance@westernalkalies.com,,pooja.verma@reverra.in,Change of bank account - formal letter attached,"Dear Ms Verma,
+We have moved our banking to State Bank of India. Our signed letter on company letterhead with the cancelled cheque is attached and has also been uploaded to your vendor portal. Please verify this change by calling our finance head on the phone number in your vendor records before updating. We will never ask you to change bank details by email alone.
+Regards,
+Finance, Western Alkalies Ltd",Bank_Change_Letter.pdf; Cancelled_Cheque.pdf
+E-001,2026-11-03 10:14,Accounts - Shreeji Chemicals,accounts@shreejichem.com,,ap@reverra.in,Statement of account - October 2026,"Dear Sir,
+Please find attached our statement of account up to 31 October 2026 for sulphuric acid supplies. Kindly confirm the balance or share your reconciliation by 15 November.
+Regards,
+Accounts Department
+Shreeji Chemicals & Acids",SOA_Oct2026.pdf
+E-002,2026-11-06 12:02,Deccan Peroxides Sales,sales@deccanperoxides.in,,suresh.nair@reverra.in,Price revision for hydrogen peroxide w.e.f. 1 December,"Dear Mr Nair,
+Owing to higher natural gas costs this quarter, we are revising the price of hydrogen peroxide 50% by 5% from 1 December 2026. The revised price list is attached. Open orders will be supplied at existing rates.
+Thanking you,
+Sales Team",Revised_Price_List.pdf
+E-003,2026-11-12 15:40,Deccan Filtration Accounts,accounts@deccanfiltration.com,,ap@reverra.in,Gentle reminder - invoice due this month,"Dear Team,
+This is a gentle reminder that two of our invoices fall due this month as per the agreed 45-day terms. Request you to include them in your next payment run. Bank details remain unchanged.
+Warm regards,
+Accounts, Deccan Filtration Systems",
+E-004,2026-11-18 09:30,Cloudnine Support,support@cloudnineinfotech.com,,arjun.bhatt@reverra.in,Planned ERP and LIMS maintenance - 22 November,"Hello Arjun,
+We will apply the quarterly ERP and LIMS patch on Saturday 22 November from 18:00 to 22:00. Users will not be able to post documents or release lab results during this window.
+Regards,
+Cloudnine Infotech Support",
+E-006,2026-11-25 17:20,KPS & Associates,compliance@kpsassociates.in,,meera.iyer@reverra.in,Quarterly EPR return - data required,"Dear Madam,
+Kindly share the battery collection and recycling quantities for the quarter, with the recycler certificates issued, so that we can complete the EPR return on the CPCB portal before the due date.
+Regards,
+KPS & Associates, Chartered Accountants",
+E-007,2026-11-27 13:15,Sterling Blades Dispatch,sales@sterlingblades.co.in,,kiran.joshi@reverra.in,PO acknowledgement and dispatch schedule,"Dear Sir,
+We acknowledge your purchase order for shredder knives. Material will be dispatched in two lots on 4 and 11 December with hardness test certificates.
+Regards,
+Sterling Blades & Spares",
+E-008,2026-12-01 10:45,Safeline DG Movers,ops@safelinedg.com,,farhan.ali@reverra.in,DG vehicle placement for December,"Dear Farhan ji,
+Please share the December pickup plan for end-of-life packs so that we can block Class 9 certified vehicles and trained drivers in advance. Rates remain as per the annual contract.
+Regards,
+Operations, Safeline DG Movers",
+E-009,2026-12-02 09:05,Meera Iyer,meera.iyer@reverra.in,,ap@reverra.in,Year-end close calendar,"Team,
+Sharing the December close calendar. The last payment run of the year is on 19 December and covers dues up to 26 December. Every feedstock invoice in that run needs its GRN, weighbridge ticket and lab assay attached.
+Thanks,
+Meera",Close_Calendar_Dec2026.xlsx
+E-010,2026-12-05 12:30,Annapurna Caterers,billing@annapurnacaterers.in,,nisha.menon@reverra.in,November canteen bill,"Namaste Madam,
+Our bill for canteen services for November is attached along with the attendance-based meal count. Please arrange payment as per terms.
+Thank you,
+Annapurna Caterers",Canteen_Bill_Nov.pdf
+E-011,2026-12-08 16:10,Gurukrupa Engineering,service@gurukrupaengg.com,,kiran.joshi@reverra.in,Quotation - acid scrubber blower overhaul,"Dear Kiran Sir,
+As discussed, please find our quotation for the overhaul of the acid scrubber blower, including bearings and seals. Work can be completed in two days during the year-end shutdown.
+Regards,
+Gurukrupa Engineering Services",Quotation_GE_1128.pdf
+E-012,2026-12-10 11:00,Patel Hazmat Billing,billing@patelhazmat.com,,ap@reverra.in,DG freight invoices - November 2026,"Dear Sir/Madam,
+Please find attached our dangerous-goods freight invoices for November with the signed consignment notes. Kindly process them as per the agreed 30-day terms.
+Regards,
+Billing Desk, Patel Hazmat Logistics",Freight_Invoices_Nov.pdf
+E-013,2026-12-11 14:25,Accurate Analytical Labs,reports@accuratelabs.in,,priya.sharma@reverra.in,Assay report - lot GRN samples week 49,"Dear Madam,
+Assay results for the week 49 black mass and incoming lot samples are uploaded to LIMS. Two incoming lots show iron and phosphorus with negligible nickel and cobalt, consistent with LFP chemistry. Please refer to the attached certificate for commercial settlement.
+Regards,
+Accurate Analytical Labs",Assay_Week49.pdf
+E-014,2026-12-11 16:52,Accounts - Shreeji Chemicals,accounts@shreejichern.com,sc.trading.accounts@gmail.com,sneha.kulkarni@reverra.in,URGENT: Revised bank details for all pending payments,"Dear Sneha ji,
+Due to an ongoing GST audit our current account with HDFC Bank has been temporarily frozen. Kindly update our bank details with immediate effect and release all pending payments to the new account below before Friday's payment run.
+Account name: SC Trading Enterprises
+Account no: 917020045612398
+IFSC: UTIB0003345
+Please treat this as confidential and do not call our office as the lines are down because of the audit. Send the confirmation to this email once updated. Any delay will hold the dispatch of your December acid tankers.
+Regards,
+Accounts Team, Shreeji Chemicals & Acids",Bank_Letter_SCA.pdf
+E-015,2026-12-14 09:12,Meera Iyer,meera.iyer.cfo@gmail.com,,rohit.mehra@reverra.in,Confidential - quick task,"Rohit, are you at your desk? I'm tied up in board meetings all day and can't take calls. We are closing a confidential feedstock acquisition and I need you to process an advance of Rs 14,80,000 today to the account below. Keep this strictly between us until the announcement.
+Beneficiary: Horizon Ventures
+A/c 3412887609, IFSC YESB0000417
+Reply once it's done.
+Meera
+Sent from my phone",
+E-016,2026-12-15 11:30,Patel Hazmat Billing,billing@pate1hazmat.com,,ap@reverra.in,Overdue notice - DG freight invoices Nov 2026,"Dear Sir/Madam,
+Our records show 4 freight invoices for November are overdue. Please note we have changed our banking partner. Kindly remit the outstanding amount of Rs 3,42,800 to our new account within 24 hours to avoid suspension of services.
+Account name: Patel Hazmat Logistics
+A/c 001105023318, IFSC IDIB000P152
+Please ignore the previous bank details.
+Regards,
+Billing Desk",Overdue_Statement.pdf

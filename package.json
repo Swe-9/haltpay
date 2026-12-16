@@ -1,0 +1,17 @@
+{
+  "name": "haltpay",
+  "version": "2.4.0",
+  "private": true,
+  "description": "HaltPay Payment Assurance: pre-payment screening of supplier payments.",
+  "type": "module",
+  "scripts": {
+    "serve": "node tests/serve.mjs 8094",
+    "test": "node --test tests/engine.test.mjs tests/api.test.mjs",
+    "test:browser": "node tests/browser.test.mjs http://127.0.0.1:8094",
+    "test:audit": "node tests/audit.test.mjs http://127.0.0.1:8094",
+    "data": "node scripts/generate-data.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,13 @@
+change_id,vendor_id,changed_at,field,old_value,new_value,requested_via,requested_by,changed_by,approved_by,callback_verified,reference
+CH-0007,V009,2026-02-25 15:45,address,Old premises,"Plot 70, Ambad MIDC, Nashik 422010",vendor portal,finance@saishaktiewaste.in,pooja.verma,suresh.nair,Not required,
+CH-0006,V035,2026-02-26 14:15,email,info@bluearrowcouriers.in,sales@bluearrowcouriers.in,vendor portal,sales@bluearrowcouriers.in,pooja.verma,suresh.nair,Not required,
+CH-0002,V017,2026-04-11 15:40,email,info@omsaielectricals.in,billing@omsaielectricals.in,vendor portal,billing@omsaielectricals.in,pooja.verma,suresh.nair,Not required,
+CH-0001,V003,2026-05-15 14:15,address,Old premises,"Unit 74, Turbhe MIDC, Navi Mumbai 400705",vendor portal,billing@westernalkalies.com,pooja.verma,suresh.nair,Not required,
+CH-0004,V026,2026-05-15 17:55,address,Old premises,"Gat No 212, Chakan Industrial Area, Pune 410501",vendor portal,sales@aquapureetp.com,pooja.verma,suresh.nair,Not required,
+CH-0003,V012,2026-06-18 16:50,phone,9314062653,9339174043,vendor portal,finance@hindpumps.in,pooja.verma,suresh.nair,Not required,
+CH-0008,V003,2026-07-14 11:20,bank_account,47493597833983,906684265342,vendor portal + signed letter,billing@westernalkalies.com,pooja.verma,anita.desai,"Yes - called 022-26251190 (number on file), confirmed with finance head",E-005
+CH-0009,V003,2026-07-14 11:20,ifsc,UTIB0988708,SBIN0001789,vendor portal + signed letter,billing@westernalkalies.com,pooja.verma,anita.desai,"Yes - called 022-26251190 (number on file), confirmed with finance head",E-005
+CH-0005,V020,2026-10-13 18:30,phone,9017319433,9349198977,vendor portal,sales@accuratelabs.in,pooja.verma,suresh.nair,Not required,
+CH-0010,V001,2026-12-12 10:42,bank_account,50200012345678,917020045612398,email,accounts@shreejichern.com,sneha.kulkarni,sneha.kulkarni,No,E-014
+CH-0011,V001,2026-12-12 10:42,ifsc,HDFC0001234,UTIB0003345,email,accounts@shreejichern.com,sneha.kulkarni,sneha.kulkarni,No,E-014
+CH-0012,V001,2026-12-12 10:42,account_name,Shreeji Chemicals & Acids,SC Trading Enterprises,email,accounts@shreejichern.com,sneha.kulkarni,sneha.kulkarni,No,E-014

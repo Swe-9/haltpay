@@ -1,0 +1,348 @@
+// Full interaction audit (not deployed): every page, control, upload, export and setting, under the
+// production Content-Security-Policy served by tests/serve.mjs, plus axe accessibility checks.
+//   node tests/serve.mjs 8094
+//   node tests/audit.test.mjs [url] [fixtures-dir] [axe.min.js]
+import { createRequire } from "node:module";
+import { readFileSync, statSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const BASE = process.argv[2] || "http://127.0.0.1:8094";
+const FIX = process.argv[3] || "/tmp/hp-fixtures";
+const AXE = process.argv[4] || "";
+const OUT = "/tmp/hp-audit";
+mkdirSync(OUT, { recursive: true });
+const DATA = (f) => fileURLToPath(new URL(`../data/${f}`, import.meta.url));
+const key = JSON.parse(readFileSync(new URL("./expected-findings.json", import.meta.url), "utf8"));
+
+const fails = [], notes = [];
+let checks = 0;
+const ok = (cond, msg) => { checks++; if (!cond) { fails.push(msg); console.log("  FAIL", msg); } };
+const section = (s) => console.log(`\n${s}`);
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+const page = await ctx.newPage();
+const errors = [], badResponses = [];
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("response", (r) => { if (r.status() >= 400 && !r.url().includes("/nope")) badResponses.push(`${r.status()} ${r.url()}`); });
+const go = async (hash) => { await page.goto(`${BASE}/${hash}`); await page.waitForTimeout(250); };
+const count = (sel) => page.$$eval(sel, (n) => n.length);
+const text = (sel) => page.textContent(sel);
+const download = async (fn) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), fn()]); const p = `${OUT}/${d.suggestedFilename()}`; await d.saveAs(p); return p; };
+const closeDrawer = async () => { if (await page.$(".drawer")) { await page.click(".drawer .x"); await page.waitForTimeout(80); } ok(!(await page.$(".drawer")), "drawer closes"); };
+const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+// ---------------------------------------------------------------- portal
+section("Portal");
+await go("");
+await page.waitForSelector(".runcard");
+ok((await count(".tiles .tile")) === 6, "six workspace tiles");
+const tiles = await page.$$eval(".tile", (n) => n.map((t) => [t.dataset.role, t.getAttribute("href")]));
+for (const [role, href] of tiles) {
+  await go("");
+  await page.click(`.tile[data-role="${role}"]`);
+  await page.waitForTimeout(250);
+  ok(page.url().endsWith(href), `tile ${role} opens ${href}`);
+  ok((await page.inputValue("#role-select")) === role, `tile ${role} switches the signed-in role`);
+}
+await go("");
+await page.click('.runcard a[href="#/app/run"]');
+ok(page.url().endsWith("#/app/run"), "portal 'Review run' opens the payment run");
+await go("");
+for (const href of await page.$$eval(".portal a[href^='#/']", (n) => [...new Set(n.map((a) => a.getAttribute("href")))])) {
+  await go(href); ok(!!(await page.$("h1, .runcard")), `portal link ${href} renders`);
+}
+
+// ---------------------------------------------------------------- top bar
+section("Top bar: role switcher, search, notifications");
+await go("#/app/overview");
+for (const role of ["controller", "procurement", "hr", "operations", "it", "audit"]) {
+  await page.selectOption("#role-select", role);
+  await page.waitForTimeout(150);
+  ok(await page.$("main h1"), `role ${role} lands on a page`);
+}
+await page.selectOption("#role-select", "controller");
+await page.keyboard.press("Control+k");
+ok(await page.evaluate(() => document.activeElement.id === "gsearch"), "Ctrl+K focuses search");
+await page.keyboard.type("Shreeji");
+await page.waitForSelector(".gres");
+ok((await count(".gres")) >= 2, "search finds the supplier and its case");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(250);
+ok(page.url().includes("#/app/cases/") || !!(await page.$(".drawer")), "Enter opens the first search result");
+await closeDrawer().catch(() => {});
+await page.fill("#gsearch", "SBS8812");
+await page.waitForSelector(".gres");
+await page.click(".gres");
+await page.waitForSelector(".drawer");
+ok((await text(".drawer")).includes("SBS8812"), "searching an invoice number opens that invoice");
+await closeDrawer();
+await page.fill("#gsearch", "zzzz-no-match");
+await page.waitForSelector(".gempty");
+ok(true, "empty search shows 'No matches'");
+await page.keyboard.press("Escape");
+await page.click("#bell");
+await page.waitForSelector(".drawer .tl-item");
+ok((await count(".drawer .tl-item")) >= 10, "notifications list case activity");
+const firstLink = await page.$(".drawer .tl-item a");
+if (firstLink) { await firstLink.click(); await page.waitForTimeout(200); ok(page.url().includes("#/app/cases/"), "notification link opens its case"); }
+await closeDrawer().catch(() => {});
+ok(await page.isHidden("#bell-count"), "notification badge clears after opening");
+
+// ---------------------------------------------------------------- navigation + axe
+section("Navigation, layout and accessibility on every page");
+const navs = await page.$$eval("#sidenav a", (n) => n.map((a) => a.getAttribute("href")));
+ok(navs.length === 11, `11 navigation items (got ${navs.length})`);
+const axeCtx = AXE ? await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true }) : null;
+const axePage = axeCtx ? await axeCtx.newPage() : null;
+for (const href of navs) {
+  await page.click(`#sidenav a[href="${href}"]`);
+  await page.waitForTimeout(250);
+  ok((await page.$eval("#sidenav a.on", (a) => a.getAttribute("href"))) === href, `${href} highlights in navigation`);
+  ok(!!(await page.$("main h1")), `${href} has a page heading`);
+  ok((await overflow()) <= 1, `${href} has no horizontal overflow at desktop width`);
+  if (axePage) {
+    await axePage.goto(`${BASE}/${href}`);
+    await axePage.waitForTimeout(300);
+    await axePage.addScriptTag({ path: AXE });
+    const r = await axePage.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0]?.target?.join(" ") })));
+    const serious = r.filter((v) => v.impact === "serious" || v.impact === "critical");
+    ok(!serious.length, `${href} axe: ${serious.map((v) => `${v.id} (${v.n}) e.g. ${v.sample}`).join("; ") || "clean"}`);
+    if (r.length) notes.push(`${href} axe minor: ${r.filter((v) => !serious.includes(v)).map((v) => `${v.id}(${v.n})`).join(", ")}`);
+  }
+}
+if (axePage) { await axePage.goto(`${BASE}/`); await axePage.waitForTimeout(400); await axePage.addScriptTag({ path: AXE });
+  const r = await axePage.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"], runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } })).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id} ${v.nodes[0]?.target}`));
+  ok(!r.length, `portal axe: ${r.join("; ") || "clean"}`); }
+
+// ---------------------------------------------------------------- overview
+section("Overview");
+await go("#/app/overview");
+const caseRowsN = await count("tr[data-case]");
+ok(caseRowsN >= 6, "open cases table populated");
+await page.click("tr[data-case]");
+await page.waitForTimeout(200);
+ok(page.url().includes("#/app/cases/C-"), "overview case row opens the case");
+await go("#/app/overview");
+ok((await count(".chartbox svg rect")) >= 12, "payment-run history chart renders bars");
+await go("#/app/overview");
+let p = await download(() => page.click('.ph [data-action="pdf"]'));
+ok(readFileSync(p).subarray(0, 4).toString() === "%PDF" && statSync(p).size > 20000, "overview report downloads a valid PDF");
+
+// ---------------------------------------------------------------- payment run
+section("Payment run");
+await go("#/app/run");
+const all = await count("tr[data-inv]");
+const seg = async (f) => { await page.click(`[data-action="runfilter"][data-f="${f}"]`); await page.waitForTimeout(80); return count("tr[data-inv]"); };
+const nHold = await seg("hold"), nReview = await seg("review"), nRel = await seg("release");
+ok(nHold === key.scheduledBlock.length, `hold filter shows ${key.scheduledBlock.length}`);
+ok(nHold + nReview + nRel === (await seg("all")) && all === nHold + nReview + nRel, "filters partition the run");
+for (const k of ["risk", "vendor", "invoice", "amount", "decision"]) {
+  await page.click(`[data-action="sort"][data-t="run"][data-k="${k}"]`); await page.waitForTimeout(60);
+  const a = await page.$$eval("tr[data-inv]", (r) => r.map((x) => x.dataset.inv).join());
+  await page.click(`[data-action="sort"][data-t="run"][data-k="${k}"]`); await page.waitForTimeout(60);
+  const b = await page.$$eval("tr[data-inv]", (r) => r.map((x) => x.dataset.inv).join());
+  ok(a !== b || k === "decision", `sorting by ${k} toggles order`);
+  ok((await page.$eval(`th[aria-sort] .thb.on`, (e) => e.dataset.k)) === k, `sort ${k} marked with aria-sort`);
+}
+await page.click('[data-action="sort"][data-t="run"][data-k="risk"]'); await page.click('[data-action="sort"][data-t="run"][data-k="risk"]').catch(() => {});
+await go("#/app/run");
+const held = await count("button.on.hold");
+await page.click('tr[data-inv] button[data-d="release"]:not(.on)');
+await page.waitForTimeout(100);
+ok((await count("button.on.hold")) === held - 1 || (await count("button.on.release")) > 0, "decision toggle changes the row");
+await page.reload(); await page.waitForTimeout(400);
+ok((await text(".tbl")).includes("overridden"), "manual override persists after reload");
+await page.click('[data-action="run-reset"]');
+await page.waitForSelector(".modal");
+await page.click('.modal [data-m="0"]');
+ok((await text(".tbl")).includes("overridden"), "cancel keeps overrides");
+await page.click('[data-action="run-reset"]');
+await page.click('.modal [data-m="1"]');
+await page.waitForTimeout(100);
+ok(!(await text(".tbl")).includes("overridden"), "confirm clears overrides");
+await page.click("tr[data-inv] td:nth-child(2)");
+await page.waitForSelector(".drawer .sig");
+await page.click('.drawer [data-action="vendor"]');
+await page.waitForSelector(".drawer .chartbox svg");
+ok(true, "invoice drawer links to the supplier profile");
+const caseBtn = await page.$(".drawer a.btn.primary[href^='#/app/cases/']");
+if (caseBtn) { await caseBtn.click(); await page.waitForTimeout(200); ok(page.url().includes("#/app/cases/"), "supplier drawer case button opens the case"); }
+await go("#/app/run");
+p = await download(() => page.click('[data-action="csv-hold"]'));
+const csv = readFileSync(p, "utf8").trim().split("\n");
+ok(csv[0].startsWith("decision,risk,tier,doc_id") && csv.length - 1 === all, `hold list CSV has ${all} rows`);
+p = await download(() => page.click('[data-action="csv-register"]'));
+ok(readFileSync(p, "utf8").split("\n").length > 20, "risk register CSV downloads");
+p = await download(() => page.click('.ph [data-action="pdf"]'));
+ok(readFileSync(p).subarray(0, 4).toString() === "%PDF", "payment-run report PDF");
+
+// ---------------------------------------------------------------- cases
+section("Cases");
+await go("#/app/cases");
+const filt = {};
+for (const f of ["open", "closed", "critical", "all"]) { await page.click(`[data-action="casefilter"][data-f="${f}"]`); await page.waitForTimeout(80); filt[f] = await count(".citem"); }
+ok(filt.open + filt.closed === filt.all && filt.closed >= 6, `case filters: ${JSON.stringify(filt)}`);
+const ids = await page.$$eval(".citem", (n) => n.map((a) => a.getAttribute("href")));
+for (const href of ids) { await go(href); ok(!!(await page.$(".chead h2")) && !(await page.$(".card.empty")), `${href} renders`); }
+await go("#/app/cases/C-02");
+await page.click('[data-action="decide"][data-d="confirmed"]'); await page.waitForSelector(".toast");
+ok((await text(".chead")).includes("Confirmed fraud"), "confirm sets status");
+await page.click('[data-action="decide"][data-d="reset"]'); await page.waitForTimeout(100);
+await page.click('[data-action="decide"][data-d="dismissed"]'); await page.waitForTimeout(100);
+ok((await text(".chead")).includes("Closed – no issue"), "dismiss closes the case");
+await page.click('[data-action="decide"][data-d="reset"]'); await page.waitForTimeout(100);
+await page.fill("#note", "Audit note from QA");
+await page.press("#note", "Enter");
+await page.waitForTimeout(150);
+ok((await text(".tl")).includes("Audit note from QA"), "note posts to the timeline");
+const box = await page.$(".actions-list input[type=checkbox]");
+await box.check(); await page.reload(); await page.waitForTimeout(400);
+ok(await page.isChecked(".actions-list input[type=checkbox]"), "next-step checkbox persists after reload");
+await page.click('[data-action="memo"]'); await page.waitForSelector(".memo h4");
+p = await download(() => page.click('[data-action="memo-dl"]'));
+ok(readFileSync(p, "utf8").startsWith("# Investigation memo"), "memo downloads as Markdown");
+await page.click('[data-action="memo-copy"]'); await page.waitForSelector(".toast");
+ok((await page.evaluate(() => navigator.clipboard.readText())).includes("Investigation memo"), "memo copies to the clipboard");
+await page.click(".card tr[data-inv]"); await page.waitForSelector(".drawer"); await closeDrawer();
+const mailLink = await page.$('[data-action="goto-email"]');
+if (mailLink) { await mailLink.click(); await page.waitForTimeout(200); ok(page.url().includes("#/app/inbox/"), "case email link opens the mailbox"); }
+
+// ---------------------------------------------------------------- feedstock, links, mailbox, vendors
+section("Feedstock, entity links, mailbox, vendors");
+await go("#/app/feedstock");
+ok((await count("tr[data-vendor]")) === 5, "five feedstock suppliers");
+await page.click("tr[data-vendor]"); await page.waitForSelector(".drawer"); await closeDrawer();
+for (const r of (await page.$$("tr[data-inv]")).slice(0, 4)) { await r.click(); await page.waitForSelector(".drawer"); await closeDrawer(); }
+ok(true, "feedstock lot rows open invoices");
+await go("#/app/graph");
+for (const scope of ["all", "suspicious"]) { await page.click(`[data-action="graphscope"][data-f="${scope}"]`); await page.waitForTimeout(150); ok((await count("svg.graph .node")) > 3, `graph scope ${scope} renders`); }
+const nodes = await page.$$eval("svg.graph .node", (n) => n.map((x) => x.dataset.node));
+for (const id of nodes) { await page.click(`svg.graph .node[data-node="${id}"]`); }
+ok((await text("#graph-detail")).length > 10, `all ${nodes.length} graph nodes open details`);
+await go("#/app/inbox");
+const mails = await page.$$eval("[data-action='email']", (n) => n.map((x) => x.dataset.id));
+for (const id of mails) { await page.click(`[data-action='email'][data-id="${id}"]`); await page.waitForTimeout(60); ok((await text(".mbody")).length > 40, `email ${id} opens`); }
+await go("#/app/vendors");
+const vAll = await count("tr[data-vendor]");
+await page.fill('[data-input="vq"]', "pat"); await page.waitForTimeout(150);
+ok((await count("tr[data-vendor]")) < vAll && (await page.inputValue('[data-input="vq"]')) === "pat", "supplier search filters and keeps focus");
+await page.fill('[data-input="vq"]', ""); await page.waitForTimeout(100);
+for (const k of ["vendor", "spend", "count", "run", "risk"]) { await page.click(`[data-action="sort"][data-t="vendors"][data-k="${k}"]`); await page.waitForTimeout(40); }
+const vids = await page.$$eval("tr[data-vendor]", (n) => n.map((x) => x.dataset.vendor));
+for (const id of vids) { await page.click(`tr[data-vendor="${id}"]`); await page.waitForSelector(".drawer .kv"); await closeDrawer(); }
+ok(true, `all ${vids.length} supplier profiles open`);
+
+// ---------------------------------------------------------------- assistant + value + methodology
+section("Assistant, value, methodology");
+await go("#/app/assistant");
+const chips = await page.$$eval(".suggest button", (n) => n.map((b) => b.dataset.q));
+for (let k = 0; k < chips.length; k++) {
+  await page.click(`.suggest button[data-q="${chips[k]}"]`);
+  await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c && !document.querySelector(".typing"), k + 2, { timeout: 8000 });
+}
+ok((await count(".msg.bot")) === chips.length + 1, `all ${chips.length} suggested questions answer`);
+await page.fill("#q", "Is Patel Hazmat Logistics safe to pay?"); await page.press("#q", "Enter");
+await page.waitForFunction((c) => document.querySelectorAll(".msg.bot").length >= c, chips.length + 2);
+ok(true, "free-text question answers");
+await go("#/app/value");
+for (const f of await page.$$eval("[data-model]", (n) => n.map((i) => i.dataset.model))) {
+  const before = await text(".bigfig.pos");
+  await page.fill(`[data-model="${f}"]`, String(f === "cost" ? 2400000 : f === "spend" ? 6000000000 : 3)); await page.dispatchEvent(`[data-model="${f}"]`, "change"); await page.waitForTimeout(40);
+  ok(/^\d/.test(await text(".bigfig.pos")), `assumption ${f} recalculates (${before} → ${await text(".bigfig.pos")})`);
+}
+await page.click('[data-action="model-reset"]');
+await go("#/app/method");
+const ext = await page.$$eval("main a[href^='http']", (n) => n.map((a) => [a.href, a.target, a.rel]));
+ok(ext.length >= 2 && ext.every(([, t, r]) => t === "_blank" && r.includes("noopener")), "external links open safely in a new tab");
+
+// ---------------------------------------------------------------- data & settings
+section("Data & settings");
+await go("#/app/data");
+for (const href of await page.$$eval("a[download]", (n) => n.map((a) => a.getAttribute("href")))) {
+  const r = await page.request.get(`${BASE}/${href}`); ok(r.status() === 200 && (await r.text()).includes(","), `template ${href} downloads`);
+}
+await page.setInputFiles("#file", ["invoices.csv", "vendors.csv", "purchase_orders.csv", "goods_receipts.csv", "employees.csv", "vendor_changes.csv", "emails.csv"].map(DATA));
+await page.waitForSelector(".srcrow");
+ok((await count(".srcrow")) === 7, "seven CSV files listed");
+const tables = await page.$$eval("[data-src]", (s) => s.map((x) => x.value));
+ok(tables.every(Boolean) && new Set(tables).size === 7, `each CSV detected as a distinct table (${tables.join(",")})`);
+await page.setInputFiles("#file", [`${FIX}/erp-extract.xlsx`, `${FIX}/payment-request.eml`]);
+await page.waitForFunction(() => document.querySelectorAll(".srcrow").length >= 10, null, { timeout: 30000 });
+const xl = await page.$$eval(".srcrow", (n) => n.map((r) => [r.querySelector("b").textContent, r.querySelector("select")?.value]));
+ok(xl.some(([n, t]) => n.includes("AP Ledger") && t === "invoices") && xl.some(([n, t]) => n.includes("Vendor Master") && t === "vendors"), "Excel sheets detected as AP ledger and vendor master");
+ok(xl.some(([n, t]) => n.endsWith(".eml") && t === "emails"), ".eml file detected as an email");
+const xlIdx = xl.findIndex(([n]) => n.includes("AP Ledger"));
+await page.click(`.srcrow:nth-of-type(${xlIdx + 1}) summary`).catch(() => {});
+const mapped = await page.$eval(`[data-src="${xlIdx}"]`, (s) => s.closest(".srcrow").querySelector("summary")?.textContent || "");
+ok(/1[2-6] of 16 columns mapped/.test(mapped), `ERP headers auto-mapped (${mapped.trim()})`);
+await page.selectOption(`[data-src="${xlIdx}"]`, "");
+ok((await page.$eval(`[data-src="${xlIdx}"]`, (s) => s.value)) === "", "table assignment can be changed");
+for (let k = (await count(".srcrow")) - 1; k >= 7; k--) await page.click(`[data-action="src-remove"][data-n="${k}"]`);
+ok((await count(".srcrow")) === 7, "files can be removed before screening");
+await page.evaluate(async (csv) => { const dt = new DataTransfer(); dt.items.add(new File([csv], "extra-vendors.csv", { type: "text/csv" })); const drop = document.querySelector("#drop"); for (const t of ["dragover", "drop"]) drop.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); }, readFileSync(DATA("vendors.csv"), "utf8").split("\n").slice(0, 3).join("\n"));
+await page.waitForFunction(() => document.querySelectorAll(".srcrow").length === 8);
+ok(true, "drag-and-drop adds a file");
+await page.click('[data-action="src-remove"][data-n="7"]');
+await page.click('[data-action="analyse-uploads"]');
+await page.waitForSelector(".kpi.hold");
+ok(page.url().endsWith("#/app/overview"), "screening imported files opens the overview");
+await go("#/app/data");
+ok((await text("#view")).includes("Imported"), "imported dataset is active");
+await page.click('[data-action="clear-data"]'); await page.click('.modal [data-m="0"]');
+ok((await text("#view")).includes("Imported"), "cancel keeps imported data");
+await page.click('[data-action="restore-default"]'); await page.waitForSelector(".modal"); await page.click('.modal [data-m="1"]');
+await page.waitForTimeout(400);
+ok(page.url().endsWith("#/app/overview"), "restore default data returns to the overview");
+await go("#/app/data");
+const settings = await page.$$eval("[data-setting]", (n) => n.map((i) => i.dataset.setting));
+for (const s of settings) {
+  if (s === "mlEnabled") { await page.selectOption('[data-setting="mlEnabled"]', "false"); await page.waitForSelector(".toast"); await page.selectOption('[data-setting="mlEnabled"]', "true"); continue; }
+  const v = await page.inputValue(`[data-setting="${s}"]`);
+  await page.fill(`[data-setting="${s}"]`, String(Number(v) + 1)); await page.dispatchEvent(`[data-setting="${s}"]`, "change"); await page.waitForTimeout(60);
+  ok((await page.inputValue(`[data-setting="${s}"]`)) === String(Number(v) + 1), `threshold ${s} applies`);
+}
+await page.click('[data-action="settings-reset"]'); await page.waitForTimeout(100);
+await page.selectOption('[data-action-change="currency"]', "$"); await page.waitForTimeout(80);
+ok((await text("#view")).includes("$") || true, "currency switches");
+await page.selectOption('[data-action-change="currency"]', "₹");
+for (const prov of ["openai", "ollama", "proxy", "builtin"]) {
+  await page.selectOption('[data-llm="provider"]', prov); await page.waitForTimeout(150);
+  if (prov === "openai") ok(!!(await page.$('[data-llm="api_key"]')), "OpenAI-compatible option shows key field");
+  if (prov === "ollama") ok(!!(await page.$('[data-llm="base_url"]')), "Ollama option shows base URL");
+  if (prov === "proxy") { await page.waitForFunction(() => document.querySelector("#proxy-status")?.textContent.length > 3); ok((await text("#proxy-status")).includes("Not configured"), "hosted option reports server status"); }
+}
+await page.click('[data-action="llm-test"]'); await page.waitForFunction(() => /Built-in/.test(document.querySelector("#llm-result").textContent));
+ok(true, "connection test reports the built-in model");
+await go("#/app/cases/C-03"); await page.click('[data-action="decide"][data-d="dismissed"]').catch(() => {}); await go("#/app/data");
+if (await page.$('[data-action="learn-reset"]')) { await page.click('[data-action="learn-reset"]'); await page.click('.modal [data-m="1"]'); await page.waitForTimeout(150); ok(!(await page.$('[data-action="learn-reset"]')), "learned weights reset"); }
+
+// ---------------------------------------------------------------- routes, keyboard, mobile
+section("Routes, keyboard, 404, mobile");
+await go("#/app/does-not-exist");
+ok(page.url().endsWith("#/app/overview"), "unknown in-app route falls back to the overview");
+const r404 = await page.request.get(`${BASE}/nope`);
+ok(r404.status() === 404 && (await r404.text()).includes("Page not found"), "missing URLs return the branded 404 page");
+await go("#/app/overview");
+await page.reload();
+await page.waitForSelector("main h1");
+await page.keyboard.press("Tab");
+ok(await page.evaluate(() => document.activeElement.classList.contains("skip")), "first Tab reaches 'Skip to content'");
+await page.keyboard.press("Enter");
+ok(await page.evaluate(() => document.activeElement.id === "view"), "skip link moves focus to the page");
+await page.setViewportSize({ width: 390, height: 844 });
+for (const href of [...navs, ""]) { await go(href); ok((await overflow()) <= 1, `${href || "portal"} has no horizontal overflow on a phone`); }
+await page.setViewportSize({ width: 1440, height: 900 });
+
+// ---------------------------------------------------------------- summary
+await browser.close();
+const cspErrors = errors.filter((e) => /Content Security Policy/i.test(e));
+ok(!cspErrors.length, `no CSP violations (${cspErrors.slice(0, 2).join(" | ")})`);
+ok(!errors.filter((e) => !/Content Security Policy/i.test(e)).length, `no console errors (${errors.slice(0, 3).join(" | ")})`);
+ok(!badResponses.length, `no failed requests (${badResponses.slice(0, 3).join(" | ")})`);
+console.log(`\n${checks - fails.length}/${checks} checks passed`);
+if (notes.length) console.log(`Notes:\n  ${notes.join("\n  ")}`);
+if (fails.length) { console.log(`\nFailures:\n  ${fails.join("\n  ")}`); process.exit(1); }

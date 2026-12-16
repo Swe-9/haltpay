@@ -1,0 +1,254 @@
+<div align="center">
+
+<img src="docs/brand/logo-mark.svg" alt="Reverra logo" width="72" height="72">
+
+# HaltPay
+
+### Stop the wrong payment before it leaves the bank.
+
+HaltPay is the payment assurance platform of Reverra Materials, a lithium-ion battery recycler.<br>
+It checks every supplier payment against accounts payable, the vendor master, purchase orders,<br>
+weighbridge and lab records, HR data and the accounts-payable mailbox, and holds the payments that don't add up.
+
+<p>
+  <a href="https://haltpay.vercel.app"><img alt="Live site" src="https://img.shields.io/badge/live%20site-haltpay.vercel.app-1F3A8A?style=for-the-badge&logo=vercel&logoColor=white"></a>
+</p>
+
+<p>
+  <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-ES%20modules-1F3A8A?logo=javascript&logoColor=white">
+  <img alt="No build step" src="https://img.shields.io/badge/build-none-1F3A8A">
+  <img alt="Vercel" src="https://img.shields.io/badge/hosting-Vercel-000000?logo=vercel&logoColor=white">
+  <img alt="Machine learning" src="https://img.shields.io/badge/ML-isolation%20forest%20%C2%B7%20naive%20Bayes-C2652A">
+  <img alt="Accessibility" src="https://img.shields.io/badge/accessibility-axe--core%20clean-1F3A8A">
+  <img alt="Tests" src="https://img.shields.io/badge/checks-307%20passing-18794E">
+</p>
+
+<p>
+  <a href="#try-it-in-30-seconds">Try it</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#deployment">Deployment</a> ·
+  <a href="#security-and-privacy">Security</a>
+</p>
+
+<img src="docs/screenshots/overview.png" alt="Overview: amount on hold, recovered this year, recoverable, open cases, the payment-run split, open cases with owners, recent case activity and weekly payment runs" width="100%">
+
+<sub><i>The Overview: what is on hold in this week's run, what has been recovered, open cases with owners, and the latest activity from every team.</i></sub>
+
+</div>
+
+---
+
+## Try it in 30 seconds
+
+1. **Open the site.** The portal shows the next payment run, its cut-off and six workspaces, one per function.
+2. **Review the run.** Open *Payment run*. Eight of the 40 payments (₹50.7 L) are on hold. Select any row to see why.
+3. **Open case C-01.** A collection-services vendor shares its PAN, phone number and address with an accounts-payable executive. The activity timeline shows Internal Audit and IT at work on it.
+4. **Check the feedstock.** *Feedstock* shows a supplier billing LFP batteries as nickel-rich NMC and inflating weighbridge weights.
+5. **Bring your own data.** *Data & settings* takes CSV, Excel or `.eml` exports from any ERP and maps the columns automatically.
+
+Use **Ctrl K** (or **⌘K**) at any time to jump to a case, supplier, invoice or email.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Payment-run gate
+Every scheduled payment gets a score from 0 to 100 and a decision: **Hold**, **Review** or **Release**. The score can be traced to each exception and its weight. Overrides are recorded.
+
+### Cases and workflow
+Exceptions become cases with an owner, a due date, a status (held, under investigation, recovery in progress, closed) and an activity timeline. Teams add notes, tick off next steps and draft a memo for the CFO.
+
+### Feedstock reconciliation
+End-of-life batteries are bought per kilogram and priced by chemistry. Each invoice is matched to its weighbridge ticket and lab assay. Over-billing is valued at the weighed quantity and the assayed grade.
+
+### Entity links
+A map of suppliers, employees and shared PANs, bank accounts, phone numbers and addresses. It shows a shell vendor at a glance.
+
+### Mailbox screening
+Look-alike domains, display-name impersonation, reply-to redirection and bank-change requests are flagged. Each message gets a fraud-intent score, with suspicious phrases highlighted in place.
+
+</td>
+<td width="50%" valign="top">
+
+### Vendor master
+GSTIN checksum, PAN holder type, duplicate records, shared bank accounts and each supplier's billing history plotted against approval limits.
+
+### Assistant
+Plain-English questions about the run, a case, a supplier or a person, answered with case and document IDs. Works offline, or with a hosted model.
+
+### Value
+Value held, recovered and still recoverable, broken down by risk type. A business case model with editable assumptions shows return on cost and payback.
+
+### Import any ERP extract
+Drop CSV, Excel workbooks (every sheet) or `.eml` files. Tables are recognised and columns mapped from SAP, Oracle, Tally or Zoho-style headers. You can correct the mapping before screening.
+
+### Reports
+A PDF assurance report, a CSV hold list for the bank, a CSV risk register and Markdown investigation memos.
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+
+| Payment run | Case |
+| :---: | :---: |
+| <img src="docs/screenshots/payment-run.png" alt="Payment run with score, supplier, invoice, amount, main exception and hold, review or release decision for each payment" width="100%"> | <img src="docs/screenshots/case.png" alt="Case C-01 with score, status, owner, exceptions, activity timeline and next steps" width="100%"> |
+| **Feedstock reconciliation** | **Mailbox screening** |
+| <img src="docs/screenshots/feedstock.png" alt="Feedstock lots by supplier with billed and weighed weight, variance, chemistry mismatches and over-billed value" width="100%"> | <img src="docs/screenshots/mailbox.png" alt="A spoofed email with the look-alike domain compared to the domain on file and suspicious phrases highlighted" width="100%"> |
+
+</div>
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Accounts payable] --> R
+  V[Vendor master and change log] --> R
+  P[Purchase orders] --> R
+  G[Weighbridge and lab assays] --> R
+  H[Employee master] --> R
+  M[AP mailbox] --> R
+  R[Resolve entities] --> C[42 checks across 10 controls]
+  C --> S[Score each payment]
+  S --> D{Hold, review or release}
+  S --> K[Cases with owners and timelines]
+  K --> L[Outcomes update the weights]
+  L --> S
+```
+
+1. **Resolve.** Suppliers, employees and bank accounts are linked across sources by PAN (including the PAN inside a GSTIN), bank account, phone number and address. Names and addresses are compared with fuzzy matching.
+2. **Check.** 42 checks map to 10 internal controls, such as duplicate prevention, three-way match, delegation of authority, segregation of duties, bank-change verification, conflict of interest and feedstock reconciliation.
+3. **Score.** Exceptions combine as `score = 100 × (1 − Π(1 − wᵢ))`. A score of 70 or more is held and 35 to 69 goes to review. Every score lists its exceptions.
+4. **Learn.** When a case is confirmed or dismissed, the weights of its checks are updated and every payment is re-scored.
+
+<details>
+<summary><b>The analytics behind a score</b></summary>
+
+<br>
+
+| Question | Method |
+| :--- | :--- |
+| Is this supplier one of our employees? | PAN, bank account, phone and address matching against the employee master |
+| Is this invoice a duplicate? | Normalised invoice numbers (separators, prefixes and leading zeros removed); duplicate vendor records resolved first |
+| Is the billing manipulated? | Bunching test just below approval limits (binomial against neighbouring bands), robust z-scores on log amounts, Benford first-digit test, sequential invoice numbers |
+| Is the payment unusual overall? | Isolation forest (120 trees) over ten behavioural features, with the features that drove each outlier |
+| Is the feedstock billed correctly? | Invoiced kilograms against weighbridge net weight (1% tolerance), billed chemistry against the lab assay, valued at reference rates from clean lots |
+| Is the email genuine? | Look-alike domains (homoglyph and edit distance), display-name impersonation, reply-to mismatch, and a naive Bayes text classifier |
+
+</details>
+
+<details>
+<summary><b>Control library</b></summary>
+
+<br>
+
+| ID | Control | Owner |
+| :--- | :--- | :--- |
+| AP-01 | Duplicate invoice prevention | Finance |
+| AP-02 | Three-way match: PO, goods receipt, invoice | Finance |
+| AP-03 | Delegation of financial authority | Finance |
+| AP-04 | Segregation of duties | Finance |
+| VM-01 | Vendor master integrity | Procurement |
+| VM-02 | Bank-detail change verification | Procurement |
+| HR-01 | Employee-vendor conflict of interest | HR |
+| OP-01 | Feedstock weight and chemistry reconciliation | Operations |
+| IT-01 | Payment-instruction email screening | IT Security |
+| IA-01 | Behavioural anomaly monitoring | Internal Audit |
+
+</details>
+
+## Quick start
+
+The site is plain HTML, CSS and JavaScript modules. There is nothing to install or build.
+
+```bash
+cd haltpay-website
+node tests/serve.mjs 8094        # then open http://127.0.0.1:8094
+```
+
+Any static file server works. `tests/serve.mjs` also applies the production security headers from `vercel.json`.
+
+<details>
+<summary><b>All commands</b></summary>
+
+<br>
+
+| Command | What it does |
+| :--- | :--- |
+| `node tests/serve.mjs 8094` | Serve the site locally with production headers |
+| `node --test tests/engine.test.mjs tests/api.test.mjs` | Detection engine and API function tests (13) |
+| `node tests/browser.test.mjs http://127.0.0.1:8094` | End-to-end journeys in Chrome (23 checks, needs Playwright) |
+| `node tests/audit.test.mjs http://127.0.0.1:8094 <fixtures> <axe.min.js>` | Every page, control, upload, export and setting, plus axe accessibility (271 checks) |
+| `node scripts/generate-data.mjs` | Rebuild the bundled dataset in `data/` and `tests/expected-findings.json` |
+
+</details>
+
+## Deployment
+
+**Vercel CLI**
+
+```bash
+npm i -g vercel
+cd haltpay-website
+vercel deploy --prod
+```
+
+**From GitHub.** Import the repository in Vercel with framework preset **Other**, no build command, and this folder as the root directory.
+
+No environment variables are needed. To connect a hosted language model to the Assistant, set these and redeploy:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `OPENAI_API_KEY` | Enables `/api/ai` |
+| `OPENAI_BASE_URL` | Any OpenAI-compatible endpoint (default `https://api.openai.com/v1`) |
+| `OPENAI_MODEL` | Default `gpt-4o-mini` |
+| `ACCESS_CODE` | Optional code that users must enter before the hosted model is used |
+| `ALLOW_MODEL_OVERRIDE` | `true` lets users choose the model name |
+
+The deployed site is about 0.5 MB. `tests/`, `scripts/` and `docs/` are excluded by `.vercelignore`.
+
+## Security and privacy
+
+- **Processing stays in the browser.** Imported files are parsed on the device and stored in IndexedDB. There is no application database.
+- **Minimal data to models.** The hosted model receives summarised findings, never raw ledgers or salary accounts. The API key stays on the server.
+- **Security headers.** The site sends a strict Content-Security-Policy, HSTS, `X-Frame-Options: DENY`, `nosniff` and a restrictive Permissions-Policy. It is also excluded from search engines (`robots.txt` and `noindex`).
+- **Explainable decisions.** Every hold lists its exceptions and source records, overrides are logged, and the final hold or release decision stays with the Finance Controller.
+
+<details>
+<summary><b>Project structure</b></summary>
+
+<br>
+
+```
+index.html            application shell
+404.html              not-found page
+assets/app.css        design system
+assets/js/app.js      routing, roles, views and interactions
+assets/js/engine.js   checks, controls, entity resolution, scoring, cases, learning
+assets/js/ml.js       isolation forest, naive Bayes, Benford, binomial tail
+assets/js/schema.js   tables, column mapping, .eml parsing
+assets/js/data.js     file import, bundled dataset, browser storage
+assets/js/graph.js    entity-link map
+assets/js/ai.js       assistant and memo drafting
+assets/js/report.js   PDF and CSV exports
+api/ai.js             optional hosted-model proxy (Vercel function)
+data/                 bundled dataset and import templates
+tests/                engine, API, browser and audit tests
+scripts/              dataset builder
+```
+
+</details>
+
+## Known limitations
+
+- Exceptions are risk indicators. They justify holding a payment and investigating; they are not findings against any person.
+- Links through relatives or third parties are invisible unless they share an identifier.
+- GSTIN and PAN checks apply to Indian records; other tax IDs are not validated.
+- Feedstock reference rates come from the dataset's clean lots, not live market prices.
+- Browser storage belongs to one device; there is no multi-user server.
+- Reverra Materials, its people, suppliers and figures are illustrative.

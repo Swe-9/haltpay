@@ -1,0 +1,77 @@
+emp_id,user_id,name,department,designation,pan,phone,email,address,bank_account,ifsc,approval_limit,joined_on
+E1001,meera.iyer,Meera Iyer,Finance,Chief Financial Officer,ISCPI3910I,9043044607,meera.iyer@reverra.in,"Flat 32, Panchavati Co-op Housing Society, Hadapsar, Pune 411028",31429300025,UTIB0231818,10000000,2015-02-10
+E1002,anita.desai,Anita Desai,Finance,Financial Controller,KTQPD1006E,9711734330,anita.desai@reverra.in,"Flat 24, Vrindavan Apartments, Bhosari, Pune 411026",3408599616128,YESB0119065,500000,2019-04-15
+E1003,rohit.mehra,Rohit Mehra,Finance,Accounts Payable Executive,AQRPM4821K,9822041736,rohit.mehra@reverra.in,"Flat 12, Sai Krupa Apartments, Paud Road, Kothrud, Pune 411038",8040657935174,PUNB0895099,0,2021-08-02
+E1004,sneha.kulkarni,Sneha Kulkarni,Finance,Accounts Payable Executive,CTXPK6227R,9352109582,sneha.kulkarni@reverra.in,"Flat 35A, Panchavati Apartments, Karve Nagar, Pune 411052",28886802266920,CNRB0186242,0,2018-04-26
+E1005,imran.shaikh,Imran Shaikh,Finance,Accounts Payable Executive,RZXPS4375T,9337439135,imran.shaikh@reverra.in,"Flat 16B, Anand Vihar Co-op Housing Society, Hadapsar, Pune 411028",22931464793857,CNRB0732086,0,2012-08-12
+E1006,suresh.nair,Suresh Nair,Procurement,Procurement Manager,SVCPN1877R,9824542416,suresh.nair@reverra.in,"Flat 25, Panchavati Residency, Pimple Saudagar, Pune 411027",94930107515,SBIN0888418,500000,2012-02-13
+E1007,pooja.verma,Pooja Verma,Procurement,Vendor Master Executive,KGWPV4662L,7057287239,pooja.verma@reverra.in,"Flat 35, Shubham Co-op Housing Society, Pimple Saudagar, Pune 411027",86392554388,UTIB0207851,0,2021-04-21
+E1008,rajiv.kapoor,Rajiv Kapoor,Procurement,Head of Feedstock Sourcing,JYAPK1923S,8885212314,rajiv.kapoor@reverra.in,"Flat 22, Gokul Heights, Nigdi, Pune 411044",81623931080,PUNB0178493,2000000,2022-05-24
+E1009,vikram.rao,Vikram Rao,Operations,"Plant Head, Chakan",MJTPR5109S,9946061493,vikram.rao@reverra.in,"Flat 23A, Ganesh Kripa Heights, Nigdi, Pune 411044",5025900045523,IDIB0213511,1000000,2014-07-22
+E1010,kiran.joshi,Kiran Joshi,Operations,Maintenance Manager,XEIPJ9486S,9790249529,kiran.joshi@reverra.in,"Flat 9, Shree Siddhi Heights, Karve Nagar, Pune 411052",9460357913877,UTIB0720309,200000,2014-04-18
+E1011,farhan.ali,Farhan Ali,Operations,Reverse Logistics Manager,CDNPA5264Y,8878577607,farhan.ali@reverra.in,"Flat 9, Shree Siddhi Apartments, Chinchwad, Pune 411033",41979537184156,YESB0162612,300000,2023-02-16
+E1012,priya.sharma,Priya Sharma,Quality,Quality & Lab Manager,GQJPS3296C,9539076885,priya.sharma@reverra.in,"Flat 15A, Ganesh Kripa Co-op Housing Society, Kothrud, Pune 411038",2208007587117,PUNB0211268,100000,2023-07-23
+E1013,nisha.menon,Nisha Menon,HR,HR Manager,KTJPM4628S,9564171862,nisha.menon@reverra.in,"Flat 33, Laxmi Niwas Heights, Shivajinagar, Pune 411005",8298162570605,ICIC0288126,100000,2022-04-24
+E1014,arjun.bhatt,Arjun Bhatt,IT,IT & Security Manager,DLNPB2644T,9733985650,arjun.bhatt@reverra.in,"Flat 18, Anand Vihar Co-op Housing Society, Chakan, Pune 410501",39345359188242,KKBK0133730,150000,2023-02-22
+E1015,kavya.rao,Kavya Rao,Internal Audit,Head of Internal Audit,NIIPR7263S,8869188714,kavya.rao@reverra.in,"Flat 23, Om Shanti Heights, Nigdi, Pune 411044",37961789361054,KKBK0582274,0,2019-02-14
+E1016,rahul.deshpande,Rahul Deshpande,Procurement,Head of Procurement,EIHPD4255U,9067098973,rahul.deshpande@reverra.in,"Flat 8A, Mangalmurti Co-op Housing Society, Nigdi, Pune 411044",84933838382942,SBIN0313220,0,2019-09-11
+E1017,kavita.kulkarni6,Kavita Kulkarni,Production,Engineer,DEOPK8763Y,9899807689,kavita.kulkarni6@reverra.in,"Flat 22, Vrindavan Residency, Baner, Pune 411045",9674833325401,IDIB0981751,0,2019-06-10
+E1018,kavita.thakur21,Kavita Thakur,Production,Chemist,XARPT1633P,9749851359,kavita.thakur21@reverra.in,"Flat 40A, Panchavati Residency, Akurdi, Pune 411035",127941537607,PUNB0577860,0,2023-04-11
+E1019,shweta.wagh75,Shweta Wagh,Production,Engineer,XBUPW6526Y,8814085263,shweta.wagh75@reverra.in,"Flat 23B, Gokul Apartments, Aundh, Pune 411007",56673808749,ICIC0401269,0,2023-07-10
+E1020,sandeep.deshmukh8,Sandeep Deshmukh,Production,Chemist,XBMPD9788A,9943532507,sandeep.deshmukh8@reverra.in,"Flat 1, Mangalmurti Heights, Chinchwad, Pune 411033",334057937211,KKBK0899407,0,2016-05-15
+E1021,jyoti.kale24,Jyoti Kale,Production,Chemist,ZPWPK2340O,9597729379,jyoti.kale24@reverra.in,"Flat 10, Om Shanti Apartments, Kothrud, Pune 411038",18291327175,UTIB0151000,0,2024-01-26
+E1022,komal.kulkarni50,Komal Kulkarni,Production,Supervisor,UOXPK8635L,9791006235,komal.kulkarni50@reverra.in,"Flat 5, Mangalmurti Co-op Housing Society, Aundh, Pune 411007",2550698201251,SBIN0743425,0,2014-09-14
+E1023,pallavi.wagh40,Pallavi Wagh,Production,Officer,AQIPW3125I,9885524029,pallavi.wagh40@reverra.in,"Flat 4B, Sukhwani Heights, Karve Nagar, Pune 411052",15646496798180,ICIC0979450,0,2018-04-23
+E1024,deepa.sawant99,Deepa Sawant,Production,Officer,QZGPS4725X,8821099467,deepa.sawant99@reverra.in,"Flat 40, Laxmi Niwas Co-op Housing Society, Chinchwad, Pune 411033",3983683846398,CNRB0672548,0,2017-06-26
+E1025,rupali.gokhale20,Rupali Gokhale,Production,Supervisor,CMEPG5636P,9520095276,rupali.gokhale20@reverra.in,"Flat 19, Laxmi Niwas Apartments, Warje, Pune 411058",8908737187324,UTIB0592470,0,2016-09-27
+E1026,bhakti.chavan4,Bhakti Chavan,Production,Officer,YUMPC1104R,9911104929,bhakti.chavan4@reverra.in,"Flat 25, Ganesh Kripa Co-op Housing Society, Warje, Pune 411058",57383228920,SBIN0608752,0,2019-09-22
+E1027,hemant.apte93,Hemant Apte,Production,Officer,FQJPA9453M,9847169161,hemant.apte93@reverra.in,"Flat 30B, Shubham Co-op Housing Society, Wakad, Pune 411057",689603398530,KKBK0660576,0,2025-04-27
+E1028,jyoti.pande79,Jyoti Pande,Production,Senior Engineer,RUCPP5633L,9998971002,jyoti.pande79@reverra.in,"Flat 6, Mangalmurti Heights, Chinchwad, Pune 411033",705076296908,SBIN0528802,0,2017-01-20
+E1029,prashant.jadhav83,Prashant Jadhav,Production,Officer,ERMPJ5435I,9775144725,prashant.jadhav83@reverra.in,"Flat 6A, Om Shanti Heights, Warje, Pune 411058",9970939402637,YESB0427839,0,2018-06-26
+E1030,ajay.sawant61,Ajay Sawant,Production,Officer,CUXPS3399F,7069886260,ajay.sawant61@reverra.in,"Flat 25, Sukhwani Apartments, Kothrud, Pune 411038",379650761834,YESB0338271,0,2019-03-16
+E1031,santosh.chavan44,Santosh Chavan,Production,Supervisor,PMLPC3960S,9386376847,santosh.chavan44@reverra.in,"Flat 10B, Saptashrungi Residency, Kothrud, Pune 411038",106296230198,KKBK0122564,0,2012-09-18
+E1032,amit.patil4,Amit Patil,Production,Executive,VAJPP3743Z,9983829280,amit.patil4@reverra.in,"Flat 25, Laxmi Niwas Heights, Bhosari, Pune 411026",36622766916966,ICIC0858812,0,2013-09-15
+E1033,santosh.patil14,Santosh Patil,Production,Technician,XHRPP9231K,7060176297,santosh.patil14@reverra.in,"Flat 17, Laxmi Niwas Apartments, Nigdi, Pune 411044",82427542330804,PUNB0112044,0,2013-06-22
+E1034,jyoti.kale81,Jyoti Kale,Production,Chemist,HYLPK6857N,9019328704,jyoti.kale81@reverra.in,"Flat 24, Saptashrungi Heights, Warje, Pune 411058",2319870828502,ICIC0604572,0,2014-09-17
+E1035,shweta.jadhav89,Shweta Jadhav,Quality,Technician,ACHPJ6188Q,9791686007,shweta.jadhav89@reverra.in,"Flat 17B, Vrindavan Co-op Housing Society, Karve Nagar, Pune 411052",170933104029,PUNB0498039,0,2013-06-20
+E1036,prashant.sawant54,Prashant Sawant,Quality,Supervisor,WOFPS3931P,9974463204,prashant.sawant54@reverra.in,"Flat 10, Om Shanti Co-op Housing Society, Chakan, Pune 410501",533572085415,SBIN0573858,0,2023-06-18
+E1037,shweta.patil11,Shweta Patil,Quality,Senior Engineer,OPCPP9167E,9989232367,shweta.patil11@reverra.in,"Flat 29, Ganesh Kripa Co-op Housing Society, Kharadi, Pune 411014",8369406089123,HDFC0783940,0,2019-03-26
+E1038,abhijit.kale33,Abhijit Kale,Quality,Supervisor,FMLPK5754Q,9371764524,abhijit.kale33@reverra.in,"Flat 6, Shubham Residency, Moshi, Pune 412105",5121741599684,CNRB0263490,0,2014-05-27
+E1039,omkar.gupta78,Omkar Gupta,Quality,Technician,OFEPG8293M,9745593111,omkar.gupta78@reverra.in,"Flat 29, Vrindavan Residency, Bavdhan, Pune 411021",11083471545252,BARB0682767,0,2024-05-25
+E1040,snehal.gokhale94,Snehal Gokhale,Quality,Supervisor,SABPG7605Q,9523404469,snehal.gokhale94@reverra.in,"Flat 6, Mangalmurti Apartments, Shivajinagar, Pune 411005",23846768637,SBIN0512539,0,2017-08-11
+E1041,sandeep.kale57,Sandeep Kale,Stores,Officer,MIWPK2471H,9974175325,sandeep.kale57@reverra.in,"Flat 32B, Shubham Co-op Housing Society, Moshi, Pune 412105",23854462960229,ICIC0993068,0,2012-06-27
+E1042,nikhil.kale43,Nikhil Kale,Stores,Officer,NQEPK5270I,9965885884,nikhil.kale43@reverra.in,"Flat 26, Gokul Residency, Kharadi, Pune 411014",94422688816741,BARB0327323,0,2015-01-20
+E1043,ashwini.shinde73,Ashwini Shinde,Stores,Chemist,SMNPS6187Z,7093155095,ashwini.shinde73@reverra.in,"Flat 10B, Mangalmurti Residency, Kharadi, Pune 411014",664497735191,KKBK0370264,0,2021-04-11
+E1044,kavita.kale18,Kavita Kale,Stores,Senior Engineer,QHJPK9703E,9075632232,kavita.kale18@reverra.in,"Flat 4, Om Shanti Residency, Kharadi, Pune 411014",75580592800,ICIC0599263,0,2016-05-23
+E1045,manoj.gupta61,Manoj Gupta,Stores,Technician,DUEPG6108S,9991795829,manoj.gupta61@reverra.in,"Flat 16, Panchavati Co-op Housing Society, Baner, Pune 411045",4217271311215,YESB0976506,0,2020-09-21
+E1046,ajay.patil23,Ajay Patil,Maintenance,Chemist,EOWPP5788D,9771915712,ajay.patil23@reverra.in,"Flat 35, Laxmi Niwas Co-op Housing Society, Chinchwad, Pune 411033",89253367582282,BARB0665491,0,2025-09-19
+E1047,tushar.gokhale90,Tushar Gokhale,Maintenance,Supervisor,UQNPG4547G,9981350098,tushar.gokhale90@reverra.in,"Flat 32A, Gokul Residency, Karve Nagar, Pune 411052",716446832807,SBIN0789853,0,2017-08-18
+E1048,prashant.gupta44,Prashant Gupta,Maintenance,Chemist,TNZPG5923I,9710603418,prashant.gupta44@reverra.in,"Flat 7, Panchavati Heights, Bavdhan, Pune 411021",57840343031,YESB0597854,0,2024-01-10
+E1049,sandeep.joshi41,Sandeep Joshi,Maintenance,Engineer,UWUPJ4828O,9596014429,sandeep.joshi41@reverra.in,"Flat 31B, Panchavati Apartments, Baner, Pune 411045",850470194470,SBIN0187637,0,2016-09-17
+E1050,komal.thakur86,Komal Thakur,Maintenance,Officer,YAOPT3922L,9540253806,komal.thakur86@reverra.in,"Flat 7, Sukhwani Residency, Wakad, Pune 411057",98106661572,UTIB0455781,0,2019-09-24
+E1051,poonam.thakur32,Poonam Thakur,Maintenance,Senior Engineer,LYIPT9038C,9741779982,poonam.thakur32@reverra.in,"Flat 11B, Mangalmurti Co-op Housing Society, Moshi, Pune 412105",157705180659,KKBK0693333,0,2012-06-26
+E1052,sachin.deshmukh72,Sachin Deshmukh,EHS,Executive,TPCPD9983Z,8830465363,sachin.deshmukh72@reverra.in,"Flat 40B, Om Shanti Co-op Housing Society, Moshi, Pune 412105",33070663088870,UTIB0122941,0,2015-09-20
+E1053,rajesh.more1,Rajesh More,EHS,Chemist,TAFPM8491P,9582940201,rajesh.more1@reverra.in,"Flat 3, Vrindavan Heights, Nigdi, Pune 411044",72240703066,IDIB0727445,0,2012-01-26
+E1054,sandeep.kale14,Sandeep Kale,EHS,Supervisor,QPUPK3151N,9057861449,sandeep.kale14@reverra.in,"Flat 12A, Vrindavan Heights, Chakan, Pune 410501",650073775715,ICIC0703878,0,2019-07-19
+E1055,bhakti.jadhav51,Bhakti Jadhav,HR,Officer,SQRPJ6839O,9912097740,bhakti.jadhav51@reverra.in,"Flat 39, Om Shanti Co-op Housing Society, Hadapsar, Pune 411028",6401829766826,ICIC0674589,0,2019-09-23
+E1056,pallavi.sharma70,Pallavi Sharma,HR,Engineer,UNRPS5488C,9364351432,pallavi.sharma70@reverra.in,"Flat 39A, Panchavati Heights, Baner, Pune 411045",204724029629,UTIB0162191,0,2018-07-17
+E1057,shweta.jadhav55,Shweta Jadhav,HR,Chemist,HNFPJ4109O,9020992508,shweta.jadhav55@reverra.in,"Flat 3B, Vrindavan Residency, Hadapsar, Pune 411028",84239091622012,SBIN0659748,0,2025-02-26
+E1058,prashant.jadhav20,Prashant Jadhav,IT,Chemist,ATUPJ1358U,9520839588,prashant.jadhav20@reverra.in,"Flat 9B, Shree Siddhi Heights, Kharadi, Pune 411014",11070758221,SBIN0790604,0,2024-03-10
+E1059,vaishali.thakur97,Vaishali Thakur,IT,Senior Engineer,EQZPT2897Z,9784567025,vaishali.thakur97@reverra.in,"Flat 9, Gokul Residency, Hadapsar, Pune 411028",89770457633,PUNB0230498,0,2024-08-13
+E1060,kavita.jadhav90,Kavita Jadhav,IT,Technician,XDRPJ5717Y,9069073492,kavita.jadhav90@reverra.in,"Flat 5, Panchavati Residency, Shivajinagar, Pune 411005",406422265262,UTIB0803272,0,2017-07-16
+E1061,manoj.patil69,Manoj Patil,Sales,Officer,WFTPP6824R,9568476271,manoj.patil69@reverra.in,"Flat 32, Gokul Co-op Housing Society, Karve Nagar, Pune 411052",78795055728,CNRB0877569,0,2025-02-17
+E1062,jyoti.joshi62,Jyoti Joshi,Sales,Technician,KTHPJ7714C,7018183467,jyoti.joshi62@reverra.in,"Flat 39, Vrindavan Heights, Nigdi, Pune 411044",61798605611569,ICIC0804413,0,2013-01-20
+E1063,tushar.gokhale43,Tushar Gokhale,Sales,Supervisor,KUOPG4608I,9963562065,tushar.gokhale43@reverra.in,"Flat 15, Anand Vihar Co-op Housing Society, Warje, Pune 411058",419911948865,CNRB0295250,0,2016-05-20
+E1064,mahesh.patil31,Mahesh Patil,Sales,Executive,SJNPP2664O,9980343758,mahesh.patil31@reverra.in,"Flat 14A, Panchavati Heights, Kharadi, Pune 411014",96218518539857,KKBK0224871,0,2019-07-11
+E1065,pallavi.bhosale61,Pallavi Bhosale,Process R&D,Supervisor,NAGPB6127D,9853823321,pallavi.bhosale61@reverra.in,"Flat 38, Mangalmurti Residency, Moshi, Pune 412105",95097002825250,SBIN0983147,0,2013-06-20
+E1066,mahesh.kale10,Mahesh Kale,Process R&D,Technician,YALPK5145R,9780704572,mahesh.kale10@reverra.in,"Flat 25, Vrindavan Heights, Bavdhan, Pune 411021",8997336722794,SBIN0276462,0,2010-04-26
+E1067,vaishali.pande15,Vaishali Pande,Process R&D,Chemist,ATYPP7459X,9991894440,vaishali.pande15@reverra.in,"Flat 30A, Gokul Co-op Housing Society, Aundh, Pune 411007",617343496640,SBIN0320065,0,2010-09-28
+E1068,komal.kale13,Komal Kale,Process R&D,Officer,DRRPK9910Y,9971948467,komal.kale13@reverra.in,"Flat 5, Sukhwani Residency, Kothrud, Pune 411038",3958485001328,ICIC0769579,0,2012-03-22
+E1069,ashwini.gaikwad90,Ashwini Gaikwad,Process R&D,Technician,FEHPG6756S,9515867695,ashwini.gaikwad90@reverra.in,"Flat 1, Panchavati Apartments, Pimple Saudagar, Pune 411027",5531561137296,PUNB0588016,0,2021-01-26
+E1070,omkar.deshmukh60,Omkar Deshmukh,Logistics,Engineer,FBEPD9594C,9979568753,omkar.deshmukh60@reverra.in,"Flat 11A, Laxmi Niwas Residency, Chinchwad, Pune 411033",7162500924299,SBIN0727748,0,2022-07-20
+E1071,komal.more71,Komal More,Logistics,Executive,GCNPM2114E,9737634185,komal.more71@reverra.in,"Flat 22B, Anand Vihar Residency, Nigdi, Pune 411044",2645038025161,SBIN0707557,0,2020-05-14
+E1072,aarti.sawant33,Aarti Sawant,Logistics,Supervisor,PUBPS8901R,9859422457,aarti.sawant33@reverra.in,"Flat 24, Gokul Residency, Aundh, Pune 411007",9812773466471,CNRB0415784,0,2012-03-14
+E1073,abhijit.chavan99,Abhijit Chavan,Finance,Chemist,LUYPC6288Q,9398660581,abhijit.chavan99@reverra.in,"Flat 12, Laxmi Niwas Heights, Kothrud, Pune 411038",9592998616548,CNRB0393491,0,2022-03-26
+E1074,shweta.pande52,Shweta Pande,Finance,Executive,FBVPP7509P,9570348295,shweta.pande52@reverra.in,"Flat 29A, Vrindavan Co-op Housing Society, Viman Nagar, Pune 411014",92384315602699,KKBK0567417,0,2022-07-25
+E1075,omkar.thakur53,Omkar Thakur,Procurement,Technician,VZVPT8192U,9095402405,omkar.thakur53@reverra.in,"Flat 3, Saptashrungi Residency, Warje, Pune 411058",5538650292662,HDFC0182308,0,2024-03-28
+E1076,aarti.sawant34,Aarti Sawant,Procurement,Executive,CBAPS6675Z,9598071427,aarti.sawant34@reverra.in,"Flat 37, Anand Vihar Co-op Housing Society, Nigdi, Pune 411044",54738549455468,IDIB0297912,0,2025-05-28
