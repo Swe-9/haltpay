@@ -1,0 +1,41 @@
+decision,risk,tier,doc_id,vendor_id,vendor_name,invoice_no,invoice_date,amount,payment_date,payment_account,case_id,top_reason,all_signals
+hold,100,block,AP510708,V042,Nexgen Collection Services,NCS/26-27/113,2026-12-03,485000.00,2026-12-19,032101558904,C-01,"Vendor's PAN belongs to an employee: PAN AQRPM4821K is the personal PAN of Rohit Mehra, Accounts Payable Executive (E1003)",SOD_CREATOR_ENTRY OFF_HOURS ROUND_AMOUNT SPLIT ML_ANOMALY FREEMAIL EMP_PAN EMP_PHONE EMP_ADDRESS NON_PO_VENDOR SEQUENTIAL LIMIT_CLUSTER
+hold,100,block,AP510726,V042,Nexgen Collection Services,NCS/26-27/114,2026-12-09,478000.00,2026-12-19,032101558904,C-01,"Vendor's PAN belongs to an employee: PAN AQRPM4821K is the personal PAN of Rohit Mehra, Accounts Payable Executive (E1003)",SOD_CREATOR_ENTRY OFF_HOURS ROUND_AMOUNT SPLIT FREEMAIL EMP_PAN EMP_PHONE EMP_ADDRESS NON_PO_VENDOR SEQUENTIAL LIMIT_CLUSTER
+hold,99,block,AP510657,V001,Shreeji Chemicals & Acids,SCA/26-27/1987,2026-11-05,948316.00,2026-12-19,917020045612398,C-02,"Bank change traced to a suspicious email: Change came from email E-014 ""URGENT: Revised bank details for all pending payments"" sent by accounts@shreejichern.com, which the email model scores 99/100",BANK_CHANGE_RECENT BANK_CHANGE_UNVERIFIED BANK_CHANGE_SELF_APPROVED BEC_EMAIL ACCT_NAME_MISMATCH
+hold,99,block,AP510666,V001,Shreeji Chemicals & Acids,SCA/26-27/2011,2026-11-10,916280.00,2026-12-19,917020045612398,C-02,"Bank change traced to a suspicious email: Change came from email E-014 ""URGENT: Revised bank details for all pending payments"" sent by accounts@shreejichern.com, which the email model scores 99/100",BANK_CHANGE_RECENT BANK_CHANGE_UNVERIFIED BANK_CHANGE_SELF_APPROVED BEC_EMAIL ACCT_NAME_MISMATCH
+hold,96,block,AP510725,V010,Sterling Blades & Spares,SBS8812,2026-10-14,112450.00,2026-12-19,54930389600649,C-06,"Same invoice re-keyed with a different number format: Matches AP510609: invoice SBS-8812, 14 Oct 2026, ₹1,12,450, already paid on 04 Dec 2026",PO_OVERBILLED DUP_FUZZY
+hold,89,block,AP510733,V009,Sai Shakti E-Waste Traders,SSET-2026-2323,2026-12-07,966420.00,2026-12-19,46486565723,C-09,"Billed battery chemistry differs from the lab assay: Billed as NMC at ₹210/kg; the lab assay (LIMS-7390) found LFP, worth about ₹54/kg: ₹6,74,837 over-billed",WEIGHT_GAP GRADE_MISMATCH
+hold,85,block,AP510728,V043,Quickfix Industrial Solutions,QIS-001,2026-12-09,475000.00,2026-12-19,40118822903,C-10,Approver also created this vendor: Suresh Nair created Quickfix Industrial Solutions in the vendor master and also approved this invoice,SOD_CREATOR_APPROVER OFF_HOURS NEW_VENDOR ML_ANOMALY NO_GSTIN FREEMAIL
+hold,79,block,AP510697,V022,Bharat Polysacks,BPS/26-27/3391,2026-11-24,690000.00,2026-12-19,21244815368063,C-12,"Billing exceeds the purchase order: Invoice of ₹6,90,000 against PO 4500850 worth ₹69,000 (10.0×)",PO_OVERBILLED AMOUNT_OUTLIER ROUND_AMOUNT
+review,40,review,AP510646,V021,Metro Lab Instruments,MLI/1147,2026-11-02,148680.00,2026-12-19,199271789394,C-15,"Purchase order raised after the invoice: PO 4500851 is dated 20 Nov 2026, 18 days after the invoice date (02 Nov 2026)",PO_AFTER_INVOICE
+release,30,clear,AP510686,V014,Patel Hazmat Logistics,4071/26-27,2026-11-21,67504.00,2026-12-19,47866448575528,,"Duplicate vendor record (same PAN or bank account): Also registered as Patel Hazmat Logistic Services (V041): same PAN, same bank account, same phone",DUP_VENDOR
+release,30,clear,AP510691,V014,Patel Hazmat Logistics,4124/26-27,2026-11-25,61457.00,2026-12-19,47866448575528,,"Duplicate vendor record (same PAN or bank account): Also registered as Patel Hazmat Logistic Services (V041): same PAN, same bank account, same phone",DUP_VENDOR
+release,0,clear,AP510655,V002,Deccan Peroxides Pvt Ltd,DP-3263,2026-11-04,512835.00,2026-12-19,37312513684589,,,
+release,0,clear,AP510658,V004,Indus Process Chemicals,IPC/26-27/2348,2026-11-03,716582.00,2026-12-19,304470921580,,,
+release,0,clear,AP510669,V022,Bharat Polysacks,BP/26-27/4308,2026-11-13,38417.00,2026-12-19,21244815368063,,,
+release,0,clear,AP510670,V004,Indus Process Chemicals,IPC/26-27/2388,2026-11-09,691423.00,2026-12-19,304470921580,,,
+release,0,clear,AP510671,V035,Blue Arrow Couriers,INV2418,2026-11-14,5963.00,2026-12-19,89216980216,,,
+release,0,clear,AP510675,V022,Bharat Polysacks,BP/26-27/4332,2026-11-14,52853.00,2026-12-19,21244815368063,,,
+release,0,clear,AP510676,V017,Om Sai Electricals,OSE-2026-1892,2026-11-12,31014.00,2026-12-19,73489313097,,,
+release,0,clear,AP510678,V020,Accurate Analytical Labs,AAL/26-27/3730,2026-11-17,52225.00,2026-12-19,83030251268,,,
+release,0,clear,AP510680,V023,Supreme Drums & Containers,INV1457,2026-11-14,74665.00,2026-12-19,76311433553,,,
+release,0,clear,AP510681,V016,Sahyadri Roadways,INV2417,2026-11-14,73226.00,2026-12-19,56298138660,,,
+release,0,clear,AP510683,V025,Green Earth Waste Management,GEWM-3196,2026-11-20,139822.00,2026-12-19,8898885496538,,,
+release,0,clear,AP510684,V016,Sahyadri Roadways,INV2439,2026-11-19,123035.00,2026-12-19,56298138660,,,
+release,0,clear,AP510685,V022,Bharat Polysacks,BP/26-27/4402,2026-11-18,84152.00,2026-12-19,21244815368063,,,
+release,0,clear,AP510687,V022,Bharat Polysacks,BP/26-27/4429,2026-11-21,48843.00,2026-12-19,21244815368063,,,
+release,0,clear,AP510688,V027,Cloudnine Infotech Pvt Ltd,CI/26-27/2471,2026-11-18,134598.00,2026-12-19,7451083211666,,,
+release,0,clear,AP510690,V023,Supreme Drums & Containers,INV1495,2026-11-23,82357.00,2026-12-19,76311433553,,,
+release,0,clear,AP510693,V027,Cloudnine Infotech Pvt Ltd,CI/26-27/2517,2026-11-23,157497.00,2026-12-19,7451083211666,,,
+release,0,clear,AP510694,V016,Sahyadri Roadways,INV2475,2026-11-23,64973.00,2026-12-19,56298138660,,,
+release,0,clear,AP510695,V038,Saraswati Stationers,SS-2026-0861,2026-11-25,19511.00,2026-12-19,81350835271,,,
+release,0,clear,AP510698,V019,Techno Mech Services Pvt Ltd,INV1376,2026-11-23,37025.00,2026-12-19,638473590725,,,
+release,0,clear,AP510699,V035,Blue Arrow Couriers,INV2431,2026-11-23,12553.00,2026-12-19,89216980216,,,
+release,0,clear,AP510700,V039,Sai Seva Water Suppliers,SSWS-1404,2026-11-28,13567.00,2026-12-19,1347409566516,,,
+release,0,clear,AP510704,V031,Pune Power Distribution Co Ltd,1904/26-27,2026-12-01,2768934.00,2026-12-19,1875833799926,,,
+release,0,clear,AP510706,V006,Sahyadri E-Cycle LLP,SE-4850,2026-11-27,297962.00,2026-12-19,99909836357031,,,
+release,0,clear,AP510711,V030,Annapurna Caterers,INV2717,2026-12-01,363999.00,2026-12-19,682115434655,,,
+release,0,clear,AP510714,V007,Voltwise Cell Manufacturing Pvt Ltd,VCM-2347,2026-12-04,428859.00,2026-12-19,83432062960634,,,
+release,0,clear,AP510716,V039,Sai Seva Water Suppliers,SSWS-1461,2026-12-01,9788.00,2026-12-19,1347409566516,,,
+release,0,clear,AP510723,V006,Sahyadri E-Cycle LLP,SE-4889,2026-12-03,555072.00,2026-12-19,99909836357031,,,
+release,0,clear,AP510727,V007,Voltwise Cell Manufacturing Pvt Ltd,VCM-2410,2026-12-08,1118546.00,2026-12-19,83432062960634,,,

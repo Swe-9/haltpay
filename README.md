@@ -24,12 +24,15 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
 </p>
 
 <p>
+  <a href="#the-business-problem">Problem</a> ·
   <a href="#try-it-in-30-seconds">Try it</a> ·
   <a href="#features">Features</a> ·
   <a href="#interactive-charts">Charts</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#deployment">Deployment</a> ·
+  <a href="#sample-outputs">Sample outputs</a> ·
   <a href="#security-and-privacy">Security</a>
 </p>
 
@@ -40,6 +43,22 @@ weighbridge and lab records, HR data and the accounts-payable mailbox, and holds
 </div>
 
 ---
+
+## The business problem
+
+Accounts payable releases supplier payments every week, but the evidence that a payment is wrong is spread across teams. The vendor master sits with Procurement, employee records with HR, weighbridge tickets and lab assays with Operations, and payment-instruction emails with IT. Each team checks its own records, so frauds and errors that only show up when records are joined get paid. Organisations lose an estimated 5% of revenue to occupational fraud, typically found only after about 12 months ([ACFE, 2024](https://www.acfe.com/-/media/files/acfe/pdfs/rttn/2024/2024-report-to-the-nations.pdf)), and business email compromise alone caused $2.77 billion of reported losses in 2024 ([FBI IC3, 2024](https://www.ic3.gov/AnnualReport/Reports/2024_IC3Report.pdf)).
+
+HaltPay joins those records before the payment run, scores every payment and holds the ones that don't add up, so money is stopped before it leaves the bank instead of being chased afterwards.
+
+| Function | Records used | What it catches |
+| :--- | :--- | :--- |
+| Finance | AP invoices, payments and approvals | Duplicate and split invoices, approval-limit breaches |
+| Procurement | Vendor master, bank-detail changes, purchase orders | Shell and duplicate vendors, unverified bank changes |
+| HR | Employee master | Vendors that share a PAN, bank account, phone or address with an employee |
+| Operations | Weighbridge tickets and lab assays | Over-billed feedstock weight and battery chemistry |
+| IT Security | Accounts-payable mailbox | Spoofed bank-change and payment emails |
+
+**Business value on the bundled dataset:** ₹50.7 L held in this week's run (8 of 40 payments), ₹18.3 L recovered this financial year, ₹70.8 L recoverable in open cases and ₹18.2 L of email fraud attempts blocked. The *Value* page turns these into a business case with return on cost and payback.
 
 ## Try it in 30 seconds
 
@@ -190,6 +209,67 @@ flowchart LR
 
 </details>
 
+## Architecture
+
+HaltPay is a single-page web application. All screening runs in the browser; Vercel serves the static files and one optional serverless function.
+
+```mermaid
+flowchart LR
+  F[ERP extracts<br>CSV, Excel, .eml] --> I
+  subgraph B[Browser]
+    I[Import and column mapping<br>schema.js, data.js] --> E[Detection engine<br>engine.js, ml.js, graph.js]
+    E --> U[Views and charts<br>app.js, charts.js, fx.js]
+    E <--> S[(IndexedDB and<br>localStorage)]
+    U --> R[Reports<br>report.js]
+    U --> AI[Assistant and memos<br>ai.js]
+  end
+  subgraph V[Vercel]
+    H[Static hosting and CDN<br>security headers]
+    P[Serverless function<br>/api/ai]
+  end
+  H --> U
+  R --> O[PDF, CSV, Markdown]
+  AI -. optional, summarised findings only .-> P -.-> L[OpenAI-compatible model]
+```
+
+| Layer | What it does |
+| :--- | :--- |
+| Import (`schema.js`, `data.js`) | Recognises each table, maps ERP column names, parses Excel through SheetJS and emails from `.eml`, and keeps the dataset in IndexedDB |
+| Detection engine (`engine.js`) | Entity resolution, 42 checks across 10 controls, noisy-OR scoring, case grouping and weight learning from case outcomes |
+| Machine learning (`ml.js`) | Isolation forest for unusual payments, naive Bayes classifier for email intent, Benford and binomial tests |
+| Interface (`app.js`, `charts.js`, `fx.js`, `graph.js`) | Role-based workspaces, interactive SVG charts and the entity-link map, with no framework or chart library |
+| Assistant (`ai.js`, `api/ai.js`) | Answers questions and drafts memos from the findings with a built-in engine. If an API key is set in Vercel, it uses any OpenAI-compatible model through the serverless proxy, which keeps the key on the server |
+| Reports (`report.js`) | PDF assurance report (jsPDF), CSV hold list and risk register, Markdown memos |
+
+<details>
+<summary><b>Where the AI is</b></summary>
+
+<br>
+
+| Technique | Used for |
+| :--- | :--- |
+| Unsupervised anomaly detection (isolation forest, 120 trees, 10 behavioural features) | Flags payments unlike anything else, with the features that made each one unusual |
+| Text classification (naive Bayes) and look-alike domain detection | Scores payment-instruction emails for fraud intent and spots spoofed sender domains |
+| Fuzzy entity resolution (Jaro-Winkler, token similarity, PAN, GSTIN, bank and phone keys) | Links suppliers, employees and bank accounts across functions even when written differently |
+| Statistical tests (Benford's law, binomial bunching test, robust z-scores) | Detects billing manipulated to stay under approval limits |
+| Learning from outcomes | Confirmed and dismissed cases update the weight of each check, and every payment is re-scored |
+| Language assistant | Plain-English questions and investigation memos, grounded in case and document IDs |
+
+</details>
+
+**Design decisions**
+
+- **Processing in the browser.** Ledgers, bank details and salary accounts never leave the device, and there is no database to secure.
+- **No build step and no framework.** The deployed site is about 0.5 MB, loads quickly and is easy to review.
+- **Explainable scoring.** Every hold lists the exceptions and source records behind it. The software recommends; the Finance Controller decides.
+
+**Why a web app rather than a mobile or desktop app**
+
+- **One link, no install.** Every role opens the same URL on a laptop or phone; there is nothing to download and no app-store review.
+- **Fits how finance teams work.** Accounts payable already works in browser-based ERP and banking portals.
+- **Instant updates.** A fix or new check reaches every user on the next page load, with free global hosting, HTTPS and security headers on Vercel.
+- **Still private.** Files are processed on the device, as a native app would do, without separate builds for Windows, macOS, Android and iOS. The layout is tested at phone width.
+
 ## Quick start
 
 The site is plain HTML, CSS and JavaScript modules. There is nothing to install or build.
@@ -239,6 +319,19 @@ No environment variables are needed. To connect a hosted language model to the A
 | `ALLOW_MODEL_OVERRIDE` | `true` lets users choose the model name |
 
 The deployed site is about 0.5 MB. `tests/`, `scripts/` and `docs/` are excluded by `.vercelignore`.
+
+## Sample outputs
+
+Exported from the live application with the bundled dataset, in [`docs/sample-outputs`](docs/sample-outputs):
+
+| File | What it is |
+| :--- | :--- |
+| [`payment-assurance-report.pdf`](docs/sample-outputs/payment-assurance-report.pdf) | The PDF assurance report: executive summary with value and return on cost, payment-run decisions, cases, and method and limitations |
+| [`hold-list.csv`](docs/sample-outputs/hold-list.csv) | Every payment in the run with its decision, score, case and reasons, ready for the bank |
+| [`risk-register.csv`](docs/sample-outputs/risk-register.csv) | Every flagged invoice with its score, case and the evidence behind each exception |
+| [`investigation-memo-C-01.md`](docs/sample-outputs/investigation-memo-C-01.md) | The drafted memo for case C-01, a supplier linked to an accounts-payable employee |
+
+Screenshots of every page are in [`docs/screenshots`](docs/screenshots).
 
 ## Security and privacy
 
